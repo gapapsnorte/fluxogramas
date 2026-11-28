@@ -127,7 +127,7 @@
     navigator.serviceWorker.register("sw.js").then(function () {
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       navigator.serviceWorker.ready.then(function () {
-        if (!navigator.serviceWorker.controller && !sessionStorage.getItem("fb_recarregou")) { sessionStorage.setItem("fb_recarregou", "1"); location.reload(); }
+        if ((!navigator.serviceWorker.controller || !self.crossOriginIsolated) && !sessionStorage.getItem("fb_recarregou")) { sessionStorage.setItem("fb_recarregou", "1"); location.reload(); }
       });
     }, function (e) { console.warn("sem funcionamento offline:", e); });
   }

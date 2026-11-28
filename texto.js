@@ -354,6 +354,28 @@
       linhasDaRaia[n.raia] = Math.max(linhasDaRaia[n.raia], pref + 1);
     });
 
+    /* Desenho sem raias: em vez de uma tira só (20 quadros davam 3.600 px de largura), os quadros quebram em faixas,
+       como texto: chegou ao fim da faixa, a seta desce e recomeça à esquerda. O número de colunas por faixa é o que deixa
+       o desenho mais perto da proporção de uma folha deitada. */
+    var porFaixa = 0, altFaixa = linhasDaRaia[0];
+    if (!temRaia) {
+      var colunas = 1 + Math.max.apply(null, g.nos.map(function (n) { return n.col; }));
+      if (colunas > 7) {
+        var melhor = Infinity;
+        for (var nc = 5; nc <= 12; nc++) {
+          var faixas = Math.ceil(colunas / nc), erro = Math.abs(Math.log((nc * COL) / (faixas * altFaixa * LIN) / 1.45));
+          if (colunas % nc === 1) erro += 0.5;      // evita deixar só o evento de fim sozinho na última faixa
+          if (erro < melhor) { melhor = erro; porFaixa = nc; }
+        }
+        ocup = {};
+        g.nos.forEach(function (n) {
+          n.faixa = Math.floor(n.col / porFaixa); n.col = n.col % porFaixa; n.lin += n.faixa * altFaixa;
+          ocup[n.raia + "|" + n.lin + "|" + n.col] = true;
+        });
+        linhasDaRaia[0] = Math.ceil(colunas / porFaixa) * altFaixa;
+      }
+    }
+
     var X0 = temRaia ? 210 : 160, Y0 = 80, topo = [], y = Y0;
     raias.forEach(function (r, i) { topo[i] = y; y += linhasDaRaia[i] * LIN; });
     var maxCol = 0;
@@ -378,6 +400,12 @@
         var cy = Math.max(s.canal, t.canal), gx = te - 16, dy = t.k === "tarefa" && !ehEvento(t) ? 16 : 0;
         P = [[s.cx, s.cy + s.h / 2], [s.cx, cy], [gx, cy], [gx, t.cy + dy], [te, t.cy + dy]];
         l.rx = s.cx + 8; l.ry = s.cy + s.h / 2 + 6;
+      } else if (porFaixa && s.faixa !== t.faixa) {
+        // troca de faixa: sai pela direita, desce ao corredor no pé da faixa, volta para a esquerda e entra no quadro
+        var pe = topo[0] + (s.faixa + 1) * altFaixa * LIN - 8, sx = losango ? s.cx : sd + 15;
+        P = losango ? [[s.cx, s.cy + s.h / 2], [s.cx, pe], [mx, pe], [mx, t.cy], [te, t.cy]]
+          : [[sd, s.cy], [sx, s.cy], [sx, pe], [mx, pe], [mx, t.cy], [te, t.cy]];
+        l.rx = losango ? s.cx + 8 : sd + 8; l.ry = losango ? s.cy + s.h / 2 + 6 : s.cy - 18;
       } else if (s.cy === t.cy) {
         if (!bloqueado(s, s.col + 1, t.col - 1)) { P = [[sd, s.cy], [te, t.cy]]; l.rx = sd + 8; l.ry = s.cy - 18; }
         else if (losango) { P = [[s.cx, s.cy + s.h / 2], [s.cx, s.canal], [mx, s.canal], [mx, t.cy], [te, t.cy]]; l.rx = s.cx + 8; l.ry = s.cy + s.h / 2 + 6; }
@@ -476,8 +504,34 @@
 
   /* texto livre (memorando, ata, fala): classificador treinado em livre.js + modelo_texto.js */
   function exigir(nome) { try { return typeof require === "function" ? require(nome) : null; } catch (e) { return null; } }
+  /* Pessoas que fazem os passos ("Rebeca desliga o despertador", "Chama o Jorge"): nome próprio que começa uma linha ou
+     frase como sujeito, que o dicionário de verbos não reconhece e que aparece pelo menos duas vezes. Viram raias. */
+  var NAO_PESSOA = /^(depois|entao|primeiro|segundo|por|apos|logo|em|na|no|nas|nos|se|caso|quando|ela|ele|elas|eles|eu|nos|voce|voces|o|a|os|as|um|uma|este|esta|esse|essa|isso|isto|aqui|la|ai|ja|tambem|mas|e|ou|com|sem|para|pra|de|do|da|ao|aos|sim|nao|fim|inicio|senao|todo|toda|cada|outro|outra|ainda|enfim|finalmente|agora|hoje|amanha|ontem|sempre|nunca|feito|pronto|ok|qdo|qd|qto|sera|serao|seja|sejam|sao|foi|era|deve|devera|deverao|cabe|compete|ha|havera|obs)$/;
+  var DEPOIS_NAO_VERBO = /^(o|a|os|as|um|uma|à|ao|aos|às|de|da|do|das|dos|para|pra|com|em|no|na|nos|nas|por|pelo|pela|se|lá|la|que|,|:|\.)$/i;
+  function pessoas(texto, livre, modelo) {
+    var cont = {}, suj = {};
+    String(texto).split(/\n|(?<=[.!?;])\s+/).forEach(function (fr) {
+      var w = fr.trim().split(/\s+/).filter(Boolean);
+      w.forEach(function (x, i) {
+        var nome = x.replace(/[^A-Za-zÀ-ÿ]/g, "");
+        if (!/^[A-ZÀ-Ý][a-zà-ÿ]{2,}$/.test(nome) || NAO_PESSOA.test(norm(nome))) return;
+        if (livre.infinitivo(modelo, nome)) return;
+        cont[nome] = (cont[nome] || 0) + 1;
+        // sujeito: no começo da frase (ou "A e B" no começo) e seguido de palavra que não é artigo nem preposição
+        // sujeito: no começo da frase ("A e B" também) e logo antes de um verbo: "Rebeca desliga", "Rebeca e Jorge tomam"
+        var ini = i === 0 || (i === 2 && /^e$/i.test(w[1]) && /^[A-ZÀ-Ý]/.test(w[0]));
+        var k = i + 1;
+        if (/^e$/i.test(w[k] || "") && /^[A-ZÀ-Ý]/.test(w[k + 1] || "")) k += 2;
+        var prox = (w[k] || "").replace(/[,.;:]$/, "");
+        if (ini && prox && /^[a-zà-ÿ]/.test(prox) && !DEPOIS_NAO_VERBO.test(prox) && livre.infinitivo(modelo, prox)) suj[nome] = (suj[nome] || 0) + 1;
+      });
+    });
+    return Object.keys(suj).filter(function (n) { return suj[n] >= 2; });
+  }
+
   function lerLivre(texto, leitor, treino, livre, modelo, extraOpc) {
-    var extras = [];
+    var extras = [], gente = pessoas(texto, livre, modelo);
+    gente.forEach(function (n) { extras.push({ v: n, c: n }); });
     (leitor.treino.setores || []).forEach(function (s) {
       var c = (s.nome || s.sigla).trim();
       if (s.sigla) extras.push({ v: s.sigla, c: c, sig: true });
@@ -492,13 +546,29 @@
     };
     if (extraOpc) for (var c in extraOpc) o[c] = extraOpc[c];      // só para os testes de diagnóstico
     var lido = livre.ler(modelo, texto, o);
+    if (gente.length) {
+      var linhas = String(texto).split("\n");
+      // "Despertador toca" no começo, sem ninguém responsável: é o que dispara o processo, vira o evento de início
+      var p0 = lido.itens[0], l0 = p0 && p0.u && linhas[p0.u.linha] ? linhas[p0.u.linha].trim().replace(/[.;]$/, "") : "";
+      if (p0 && p0.k === "tarefa" && !p0.setor && p0.nome.split(" ").length === 1 && l0 && l0.split(/\s+/).length <= 4) { lido.inicio = cap(l0); lido.itens.shift(); }
+      // "Rebeca e Jorge tomam café juntos": fica na raia do primeiro, com o nome do outro no quadro
+      lido.itens.forEach(function (it) {
+        var lt = it.u && linhas[it.u.linha] ? linhas[it.u.linha] : "";
+        var m = /^\s*([A-ZÀ-Ý]\w+)\s+e\s+([A-ZÀ-Ý]\w+)\b/.exec(lt);
+        if (it.k === "tarefa" && m && gente.indexOf(m[2]) >= 0 && it.nome.indexOf(m[2]) < 0) {
+          if (gente.indexOf(m[1]) >= 0) it.setor = m[1];
+          it.nome = it.nome.replace(/\s+(juntos|juntas)\b/i, "") + " com " + m[2];
+        }
+      });
+    }
     lido.setores.forEach(function (s) { leitor.registrar(s); });
     leitor.avisos.push("Li o texto como texto livre (classificador treinado, sem IA). Confira os quadros, as raias e as respostas das decisões.");
-    return { titulo: lido.titulo, inicio: "", itens: lido.itens };
+    return { titulo: lido.titulo, inicio: lido.inicio || "", itens: lido.itens };
   }
 
   function gerar(texto, treino, opc) {
     var leitor = new Leitor(treino), lido, modo = opc && opc.modo;
+    var falhaLivre = "";
     var livre = raiz.TextoLivre || exigir("./livre.js"), modelo = raiz.ModeloTexto || exigir("./modelo_texto.js");
     texto = limpar(texto);
     var tab = livre && modelo && modo !== "regras" && livre.lerTabela ? livre.lerTabela(modelo, texto) : null;
@@ -507,13 +577,16 @@
       leitor.avisos.push("Li o texto como tabela: cada linha virou um quadro (coluna de atividade = nome; coluna de responsável = raia). As respostas das decisões precisam ser ligadas à mão.");
       lido = { titulo: tab.titulo, inicio: tab.inicio, itens: tab.itens };
     }
-    if (!lido && livre && modelo && modo !== "regras" && (modo === "livre" || livre.ehLivre(texto))) {
+    if (!lido && livre && modelo && modo !== "regras" && (modo === "livre" || livre.ehLivre(texto) || pessoas(texto, livre, modelo).length)) {
       try { lido = lerLivre(texto, leitor, treino, livre, modelo, opc && opc.livre); }
-      catch (e) { leitor = new Leitor(treino); lido = null; }
+      catch (e) { leitor = new Leitor(treino); lido = null; falhaLivre = "A leitura treinada falhou neste texto (" + ((e && e.message) || e) + "); usei a leitura simples, uma frase por quadro."; }
       if (lido && !lido.itens.length) { leitor = new Leitor(treino); lido = null; }
     }
+    // no navegador, sem o leitor treinado ou sem o modelo dele (arquivo que não carregou), a pessoa precisa saber
+    if (!lido && modo !== "regras" && (!livre || !modelo) && typeof require !== "function") falhaLivre = "O leitor treinado não foi carregado (" + (!livre ? "livre.js" : "modelo_texto.js") + "); usei a leitura simples, uma frase por quadro. Feche e abra o aplicativo com internet.";
     if (!lido) {
       lido = leitor.ler(texto);
+      if (falhaLivre) leitor.avisos.unshift(falhaLivre);
       // o tipo que as palavras ensinadas não decidiram fica com o classificador
       if (livre && modelo && modo !== "regras") (function tipar(l) {
         l.forEach(function (it) {
@@ -525,7 +598,7 @@
     if (!lido.itens.length) return { xml: null, avisos: ["Não encontrei nenhum passo no texto."], passos: 0 };
     var g = posicionar(montar(lido, leitor));
     return {
-      xml: xml(g), avisos: leitor.avisos, passos: g.nos.length, setores: g.setores,
+      xml: xml(g), avisos: leitor.avisos, passos: g.nos.length, setores: g.setores, leitura: tab ? "tabela" : leitor.avisos.some(function (a) { return /texto livre/.test(a); }) ? "treinada" : "simples",
       resumo: [[g.nos.filter(function (n) { return n.k === "tarefa"; }).length, "tarefa", "tarefas"],
         [g.nos.filter(function (n) { return n.k === "decisao"; }).length, "decisão", "decisões"],
         [g.setores.length, "raia", "raias"]].filter(function (x) { return x[0]; })
@@ -553,7 +626,7 @@
     "NPDOC: Receber e atestar a entrega"
   ].join("\n");
 
-  var api = { gerar: gerar, TIPOS: TIPOS, TREINO_PADRAO: TREINO_PADRAO, EXEMPLO: EXEMPLO, norm: norm };
+  var api = { gerar: gerar, TIPOS: TIPOS, TREINO_PADRAO: TREINO_PADRAO, EXEMPLO: EXEMPLO, norm: norm, pessoas: pessoas };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   raiz.TextoBPMN = api;
 })(typeof window !== "undefined" ? window : globalThis);

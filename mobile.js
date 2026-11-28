@@ -155,7 +155,10 @@
       if (r) {
         var m = /<bpmn:participant[^>]*name="([^"]+)"/.exec(xml) || /<bpmn:process[^>]*name="([^"]+)"/.exec(xml);
         if (atual.nome === "Sem título" && m && m[1] && m[1] !== "Processo") atual.nome = m[1];
-        atual.xml = xml; toast(r.resumo || "Fluxograma desenhado");
+        atual.xml = xml; atual.leitura = r.leitura || "";
+        var falha = (r.avisos || []).filter(function (x) { return /falhou|não foi carregado/.test(x); })[0];
+        if (falha) { folha("<h2>Leitura simples</h2><div>" + esc(falha) + "</div><button class='forte' id='fOk'>Entendi</button>"); $("#fOk").onclick = fecharFolha; }
+        else toast(r.resumo || "Fluxograma desenhado");
       }
       $("#nomeDes").textContent = atual.nome;
       return guardarAtual(true);
@@ -257,15 +260,35 @@
       });
     });
   }
-  /* PDF de uma página com a imagem (JPEG) dentro, no tamanho A4 deitado ou em pé conforme o desenho */
+  /* PDF em A4 deitado ou em pé conforme o desenho. Desenho comprido demais para caber legível numa folha (fluxo com raias
+     e muitos passos) sai em várias folhas deitadas, em sequência, com um pedaço repetido na emenda. */
   function pdf(jpg) {
-    var bin = atob(jpg.dados), deitado = jpg.w >= jpg.h, W = deitado ? 842 : 595, H = deitado ? 595 : 842, m = 24;
-    var esc2 = Math.min((W - 2 * m) / jpg.w, (H - 2 * m) / jpg.h), w = jpg.w * esc2, h = jpg.h * esc2, x = (W - w) / 2, y = (H - h) / 2;
-    var conteudo = "q " + w.toFixed(2) + " 0 0 " + h.toFixed(2) + " " + x.toFixed(2) + " " + y.toFixed(2) + " cm /Im0 Do Q";
-    var objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>",
-      "<< /Type /XObject /Subtype /Image /Width " + jpg.w + " /Height " + jpg.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + bin.length + " >>\nstream\n" + bin + "\nendstream",
-      "<< /Length " + conteudo.length + " >>\nstream\n" + conteudo + "\nendstream"];
+    var bin = atob(jpg.dados), deitado = jpg.w >= jpg.h, W = deitado ? 842 : 595, H = deitado ? 595 : 842, m = 24, f = 1;
+    var esc2 = Math.min((W - 2 * m) / jpg.w, (H - 2 * m) / jpg.h);
+    // legível: uns 6 quadros por folha (cada quadro tem 180 px no desenho e a imagem sai a 2,5x)
+    var legivel = Math.min((W - 2 * m) / (6.5 * 180 * 2.5), (H - 2 * m) / jpg.h);
+    if (deitado && legivel > esc2 * 1.4) f = Math.min(8, Math.ceil(jpg.w * legivel / (W - 2 * m) - 0.05));
+    var paginas = [];
+    if (f <= 1) {
+      var w = jpg.w * esc2, h = jpg.h * esc2;
+      paginas.push("q " + w.toFixed(2) + " 0 0 " + h.toFixed(2) + " " + ((W - w) / 2).toFixed(2) + " " + ((H - h) / 2).toFixed(2) + " cm /Im0 Do Q");
+    } else {
+      var util = W - 2 * m, sobra = 30, s = Math.min(legivel, (util * f - sobra * (f - 1)) / jpg.w), wi = jpg.w * s, hi = jpg.h * s, passo = (wi - util) / (f - 1);
+      for (var p = 0; p < f; p++) {
+        var x0 = m - p * passo, y0 = (H - hi) / 2 + 10;
+        paginas.push("q " + m + " " + m + " " + util + " " + (H - 2 * m) + " re W n " + wi.toFixed(2) + " 0 0 " + hi.toFixed(2) + " " + x0.toFixed(2) + " " + y0.toFixed(2) + " cm /Im0 Do Q" +
+          " BT /F1 9 Tf " + (W - m - 60) + " " + (m - 14) + " Td (folha " + (p + 1) + " de " + f + ") Tj ET");
+      }
+    }
+    var objs = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+      "<< /Type /XObject /Subtype /Image /Width " + jpg.w + " /Height " + jpg.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + bin.length + " >>\nstream\n" + bin + "\nendstream"];
+    var kids = [];
+    paginas.forEach(function (c) {
+      objs.push("<< /Length " + c.length + " >>\nstream\n" + c + "\nendstream");
+      objs.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Resources << /XObject << /Im0 4 0 R >> /Font << /F1 3 0 R >> >> /Contents " + (objs.length) + " 0 R >>");
+      kids.push(objs.length + " 0 R");
+    });
+    objs[1] = "<< /Type /Pages /Kids [" + kids.join(" ") + "] /Count " + kids.length + " >>";
     var out = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n", pos = [];
     objs.forEach(function (o, i) { pos.push(out.length); out += (i + 1) + " 0 obj\n" + o + "\nendobj\n"; });
     var xref = out.length;
@@ -277,6 +300,10 @@
     var nome = nomeArquivo(atual.nome), feito;
     if (tipo === "png") feito = imagem("image/png", 2).then(function (i) { A.enviar(nome + ".png", "image/png", i.dados, modo); });
     else if (tipo === "pdf") feito = imagem("image/jpeg", 2.5).then(function (i) { A.enviar(nome + ".pdf", "application/pdf", pdf(i), modo); });
+    else if (tipo === "txt") feito = Promise.resolve().then(function () {
+      var t = $("#texto").value + String.fromCharCode(10, 10) + "[Fluxogramas " + A.versao() + "; leitura " + (atual.leitura || "?") + "]";
+      A.enviar(nome + ".txt", "text/plain", btoa(unescape(encodeURIComponent(t))), modo);
+    });
     else feito = modeler.saveXML({ format: true }).then(function (r) { A.enviar(nome + ".bpmn", "application/xml", btoa(unescape(encodeURIComponent(r.xml))), modo); });
     return feito.then(function () { if (modo === "baixar") toast("Salvo na pasta Download do aparelho"); }, function (e) { toast("Não deu certo: " + e.message); });
   }
@@ -285,6 +312,7 @@
       "<button class='forte' data-t='pdf' data-m='compartilhar'>Enviar em PDF (WhatsApp, e-mail…)</button>" +
       "<button data-t='png' data-m='compartilhar'>Enviar como imagem</button>" +
       "<button data-t='bpmn' data-m='compartilhar'>Enviar o arquivo editável (.bpmn)</button>" +
+      "<button data-t='txt' data-m='compartilhar'>Enviar o texto transcrito</button>" +
       "<button data-t='pdf' data-m='baixar'>Salvar o PDF no aparelho</button>" +
       "<button data-t='png' data-m='baixar'>Salvar a imagem no aparelho</button>");
     $("#folhaCx").onclick = function (e) { var b = e.target.closest("button[data-t]"); if (!b) return; fecharFolha(); enviar(b.getAttribute("data-t"), b.getAttribute("data-m")); };
@@ -301,5 +329,6 @@
   window.appVoltar = voltar;
 
   desenharLista();
+  $("#versao").textContent = "versão " + A.versao() + (window.TextoLivre && window.ModeloTexto ? "" : " · leitor treinado NÃO carregou");
   window.fb = { enviar: enviar, pdf: pdf, imagem: imagem, listar: listar };
 })();
