@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Fluxogramas</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#FFF7F1">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Fluxogramas">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" href="icone-192.png">
+
+<link rel="stylesheet" href="vendor/diagram-js.css">
+<link rel="stylesheet" href="vendor/bpmn-js.css">
+<link rel="stylesheet" href="vendor/bpmn-embedded.css">
+<link rel="stylesheet" href="vendor/nunito.css">
+<style>
+:root{--creme:#FFF7F1;--papel:#FFFFFF;--tinta:#4A3F55;--suave:#8B7F96;--lilas:#B9A5E0;--lilas2:#EDE6FA;--rosa:#F4A9C0;--rosa2:#FDE8EF;--menta:#A8DCC8;--menta2:#E4F6EF;--manteiga:#FBE7A8;--linha:#EADFE8;--perigo:#D9627E}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--creme);color:var(--tinta);font-family:"Nunito",system-ui,sans-serif;font-weight:600;font-size:17px;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;border-radius:16px;padding:14px 18px;background:var(--lilas2);font-weight:800;min-height:52px}
+button:active{filter:brightness(.94)}
+button.forte{background:var(--lilas);color:#fff}
+button.rosa{background:var(--rosa);color:#fff}
+button.fino{background:transparent;padding:10px 12px;min-height:44px;color:var(--suave)}
+button:disabled{opacity:.45}
+.tela{position:fixed;inset:0;display:none;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.tela.ativa{display:flex}
+header{display:flex;align-items:center;gap:8px;padding:10px 12px;min-height:60px}
+header h1{font-size:20px;font-weight:900;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.corpo{flex:1;overflow:auto;padding:4px 16px 16px}
+.rodape{display:flex;gap:10px;padding:10px 12px;background:var(--papel);border-top:1px solid var(--linha)}
+.rodape button{flex:1}
+.cartao{background:var(--papel);border:1px solid var(--linha);border-radius:18px;padding:14px 16px;margin:10px 0;display:flex;align-items:center;gap:10px}
+.cartao .t{flex:1;min-width:0}
+.cartao b{display:block;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cartao small{color:var(--suave)}
+.grande{display:flex;flex-direction:column;gap:12px;margin:14px 0 6px}
+.grande button{font-size:19px;min-height:64px}
+.vazio{color:var(--suave);text-align:center;padding:28px 10px}
+#gravador{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:20px}
+#tempo{font-size:56px;font-weight:900;font-variant-numeric:tabular-nums}
+#bola{width:132px;height:132px;border-radius:50%;background:var(--rosa);display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:900}
+#bola.gravando{animation:pulsa 1.4s ease-in-out infinite}
+@keyframes pulsa{50%{transform:scale(1.08);box-shadow:0 0 0 18px rgba(244,169,192,.25)}}
+#barra{width:80%;height:14px;border-radius:8px;background:var(--lilas2);overflow:hidden}
+#barra i{display:block;height:100%;width:0;background:var(--lilas);transition:width .3s}
+textarea{width:100%;height:100%;border:1px solid var(--linha);border-radius:16px;padding:14px;font:inherit;font-weight:600;line-height:1.45;background:var(--papel);color:var(--tinta);resize:none}
+#aviso{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:var(--manteiga);font-size:15px;display:none}
+#canvas{flex:1;position:relative;background:#fff;touch-action:none;overflow:hidden}
+#canvas .bjs-powered-by{right:6px;bottom:6px}
+.djs-palette{left:6px;top:6px;display:none}
+#canvas.pecas .djs-palette{display:block}
+.barraDes{display:flex;gap:6px;padding:8px;background:var(--papel);border-top:1px solid var(--linha);overflow-x:auto}
+.barraDes button{flex:0 0 auto;padding:10px 14px;min-height:48px;font-size:15px}
+#folha{position:fixed;inset:0;background:rgba(74,63,85,.35);display:none;align-items:flex-end;z-index:50}
+#folha.ativa{display:flex}
+#folha .cx{background:var(--papel);width:100%;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-height:85%;overflow:auto}
+#folha h2{margin:0 0 4px;font-size:19px;font-weight:900}
+#folha input{font:inherit;font-weight:700;border:1px solid var(--linha);border-radius:14px;padding:14px;width:100%}
+#toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;max-width:88%;display:none;z-index:60;text-align:center}
+</style>
+</head>
+<body>
+
+<section class="tela ativa" id="tInicio">
+  <header><h1>Fluxogramas</h1></header>
+  <div class="corpo">
+    <div class="grande">
+      <button class="rosa" id="bGravar">● Gravar áudio</button>
+      <button class="forte" id="bEscrever">Escrever ou colar o texto</button>
+    </div>
+    <div id="lista"></div>
+  </div>
+</section>
+
+<section class="tela" id="tGravar">
+  <header><button class="fino" id="bGravarVoltar">Cancelar</button><h1>Gravar</h1></header>
+  <div id="gravador">
+    <div id="bola">●</div>
+    <div id="tempo">0:00</div>
+    <div id="estado">Fale o passo a passo: quem faz o quê, em que ordem, e o que acontece em cada caso.</div>
+    <div id="barra" style="display:none"><i></i></div>
+  </div>
+  <div class="rodape"><button class="forte" id="bParar">Parar e transcrever</button></div>
+</section>
+
+<section class="tela" id="tTexto">
+  <header><button class="fino" id="bTextoVoltar">Voltar</button><h1>Texto</h1><button class="fino" id="bMaisAudio">● Gravar mais</button></header>
+  <div class="corpo" style="display:flex;flex-direction:column;padding-bottom:10px">
+    <div style="flex:1;min-height:180px"><textarea id="texto" placeholder="Descreva o processo: quem faz o quê, em que ordem, e o que acontece em cada caso."></textarea></div>
+    <div id="aviso"></div>
+  </div>
+  <div class="rodape"><button class="forte" id="bDesenhar">Desenhar o fluxograma</button></div>
+</section>
+
+<section class="tela" id="tDesenho">
+  <header><button class="fino" id="bDesenhoVoltar">Voltar</button><h1 id="nomeDes">Fluxograma</h1><button class="fino" id="bSalvar">Salvar</button></header>
+  <div id="canvas"></div>
+  <div class="barraDes">
+    <button id="bDesfazer">↶ Desfazer</button>
+    <button id="bRefazer">↷</button>
+    <button id="bAjustar">Ajustar à tela</button>
+    <button id="bPecas">Peças novas</button>
+    <button id="bRenomear">Renomear quadro</button>
+    <button id="bApagar">Apagar quadro</button>
+    <button id="bTexto">Ver o texto</button>
+    <button class="forte" id="bEnviar">Enviar</button>
+  </div>
+</section>
+
+<div id="folha"><div class="cx" id="folhaCx"></div></div>
+<div id="toast"></div>
+
+<script src="vendor/bpmn-modeler.production.min.js"></script>
+<script src="pt.js"></script>
+<script src="modelo_texto.js"></script>
+<script src="livre.js"></script>
+<script src="texto.js"></script>
+<script>window.VERSAO_SITE = "20261128-1751";</script>
+<script src="ponte_web.js"></script>
+<script src="mobile.js"></script>
+</body>
+</html>

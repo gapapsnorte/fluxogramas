@@ -1,0 +1,304 @@
+/* Fluxogramas no celular: gravar -> transcrever -> texto -> fluxograma -> editar -> salvar / enviar.
+   A parte nativa (gravação, transcrição, arquivos, compartilhar) vem pelo objeto window.Android (Ponte.kt).
+   Sem ele (no navegador do computador, para teste) há um substituto que guarda no localStorage. */
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var T = window.TextoBPMN, PT = window.PT_BPMN || {};
+  var modeler = null, atual = null;   // atual = { id, nome, texto, xml, data }
+  var cronometro = null, inicioGrav = 0, gravando = false, anexar = false;
+
+  /* ---------- ponte com o Android ---------- */
+  var A = window.Android || window.PonteWeb || (function () {
+    var p = "fb:";
+    return {
+      falso: true,
+      guardar: function (k, v) { localStorage.setItem(p + k, v); },
+      obter: function (k) { return localStorage.getItem(p + k) || ""; },
+      remover: function (k) { localStorage.removeItem(p + k); },
+      chaves: function () { var o = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf(p) === 0) o.push(k.slice(p.length)); } return JSON.stringify(o); },
+      gravarIniciar: function () { return ""; },
+      gravarParar: function () {
+        var n = 0, t = setInterval(function () { n += 25; window.appEvento("transcricao_progresso", n); if (n >= 100) { clearInterval(t);
+          window.appEvento("transcricao_fim", window.__textoDeTeste || "A equipe da UBS recebe o pedido e confere os documentos. Se faltar documento, devolve ao usuário. Depois a gerência autoriza e a farmácia entrega o material."); } }, 150);
+      },
+      gravarCancelar: function () {},
+      enviar: function (nome, mime, b64, modo) {
+        var a = document.createElement("a"); a.href = "data:" + mime + ";base64," + b64; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+        window.__ultimoEnvio = { nome: nome, mime: mime, tamanho: b64.length, modo: modo };
+      },
+      versao: function () { return "navegador"; }
+    };
+  })();
+
+  /* ---------- pequenos utilitários ---------- */
+  function tela(id) { document.querySelectorAll(".tela").forEach(function (t) { t.classList.toggle("ativa", t.id === id); }); }
+  var toastT = null;
+  function toast(m) { var t = $("#toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(function () { t.style.display = "none"; }, 3200); }
+  function folha(html) { $("#folhaCx").innerHTML = html; $("#folha").classList.add("ativa"); }
+  function fecharFolha() { $("#folha").classList.remove("ativa"); }
+  $("#folha").addEventListener("click", function (e) { if (e.target.id === "folha") fecharFolha(); });
+  function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); }
+  function dataCurta(ms) { var d = new Date(ms), z = function (n) { return (n < 10 ? "0" : "") + n; }; return z(d.getDate()) + "/" + z(d.getMonth() + 1) + " " + z(d.getHours()) + ":" + z(d.getMinutes()); }
+  function nomeArquivo(n) { return (n || "fluxograma").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9 _-]+/g, "").trim().slice(0, 50) || "fluxograma"; }
+
+  /* ---------- projetos guardados ---------- */
+  function listar() {
+    var ks = []; try { ks = JSON.parse(A.chaves() || "[]"); } catch (e) { }
+    return ks.filter(function (k) { return k.indexOf("proj_") === 0; }).map(function (k) { try { return JSON.parse(A.obter(k)); } catch (e) { return null; } })
+      .filter(Boolean).sort(function (a, b) { return b.data - a.data; });
+  }
+  function desenharLista() {
+    var l = listar();
+    $("#lista").innerHTML = l.length ? l.map(function (p) {
+      return "<div class='cartao' data-id='" + esc(p.id) + "'><div class='t'><b>" + esc(p.nome) + "</b><small>" + dataCurta(p.data) + (p.xml ? "" : " · só o texto") + "</small></div><button class='fino' data-apagar='" + esc(p.id) + "'>Apagar</button></div>";
+    }).join("") : "<div class='vazio'>Nenhum fluxograma guardado ainda.<br>Grave um áudio ou escreva o texto para começar.</div>";
+  }
+  $("#lista").addEventListener("click", function (e) {
+    var ap = e.target.getAttribute("data-apagar");
+    if (ap) {
+      var p = listar().filter(function (x) { return x.id === ap; })[0];
+      folha("<h2>Apagar “" + esc(p ? p.nome : "") + "”?</h2><div>Não dá para desfazer.</div><button class='rosa' id='fSim'>Apagar</button><button id='fNao'>Manter</button>");
+      $("#fSim").onclick = function () { A.remover("proj_" + ap); fecharFolha(); desenharLista(); };
+      $("#fNao").onclick = fecharFolha;
+      return;
+    }
+    var c = e.target.closest(".cartao"); if (!c) return;
+    var q = listar().filter(function (x) { return x.id === c.getAttribute("data-id"); })[0]; if (!q) return;
+    atual = q; $("#texto").value = q.texto || "";
+    if (q.xml) abrirDesenho(q.xml); else { aviso(""); tela("tTexto"); }
+  });
+  function guardarAtual(silencio) {
+    if (!atual) return Promise.resolve();
+    var pronto = modeler && $("#tDesenho").classList.contains("ativa") ? modeler.saveXML({ format: false }).then(function (r) { atual.xml = r.xml; }) : Promise.resolve();
+    return pronto.then(function () {
+      atual.texto = $("#texto").value; atual.data = Date.now();
+      A.guardar("proj_" + atual.id, JSON.stringify(atual));
+      if (!silencio) toast("Guardado no aparelho");
+    });
+  }
+  function novo(texto) { atual = { id: String(Date.now()), nome: "Sem título", texto: texto || "", xml: null, data: Date.now() }; $("#texto").value = atual.texto; aviso(""); }
+
+  /* ---------- gravação e transcrição ---------- */
+  function relogio() { var s = Math.floor((Date.now() - inicioGrav) / 1000); $("#tempo").textContent = Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60); }
+  function comecarGravacao(juntar) {
+    anexar = !!juntar;
+    var erro = A.gravarIniciar();
+    if (erro === "permissao") { toast("Autorize o uso do microfone e toque em Gravar de novo"); return; }
+    if (erro) { toast(erro); return; }
+    gravando = true; inicioGrav = Date.now(); relogio(); cronometro = setInterval(relogio, 500);
+    $("#bola").classList.add("gravando"); $("#bola").textContent = "●"; $("#barra").style.display = "none";
+    $("#estado").textContent = "Fale o passo a passo: quem faz o quê, em que ordem, e o que acontece em cada caso.";
+    $("#bParar").disabled = false; $("#bParar").textContent = "Parar e transcrever";
+    tela("tGravar");
+  }
+  function pararGravacao() {
+    if (!gravando) return;
+    gravando = false; clearInterval(cronometro);
+    $("#bola").classList.remove("gravando"); $("#bola").textContent = "…";
+    $("#estado").textContent = "Transcrevendo no aparelho. Leva mais ou menos o tempo da gravação; pode deixar a tela aberta.";
+    $("#barra").style.display = "block"; $("#barra i").style.width = "2%";
+    $("#bParar").disabled = true; $("#bParar").textContent = "Transcrevendo…";
+    A.gravarParar();
+  }
+  window.appEvento = function (tipo, valor) {
+    if (tipo === "transcricao_progresso") { $("#barra i").style.width = Math.max(2, Math.min(100, +valor || 0)) + "%"; return; }
+    if (tipo === "transcricao_fim") {
+      var txt = String(valor || "").trim();
+      if (!anexar || !atual) novo("");
+      $("#texto").value = ($("#texto").value.trim() ? $("#texto").value.trim() + "\n" : "") + txt;
+      aviso(txt ? "Confira o texto antes de desenhar: a transcrição pode errar nomes e siglas." : "Não consegui entender a gravação. Tente de novo, falando mais perto do aparelho.");
+      tela("tTexto"); guardarAtual(true);
+      return;
+    }
+    if (tipo === "transcricao_erro") { toast("Não foi possível transcrever: " + valor); tela(atual ? "tTexto" : "tInicio"); return; }
+    if (tipo === "voltar") return voltar();
+    if (tipo === "aviso") toast(String(valor));
+  };
+  $("#bGravar").onclick = function () { comecarGravacao(false); };
+  $("#bMaisAudio").onclick = function () { comecarGravacao(true); };
+  $("#bParar").onclick = pararGravacao;
+  $("#bGravarVoltar").onclick = function () { if (gravando) { gravando = false; clearInterval(cronometro); } A.gravarCancelar(); tela(anexar && atual ? "tTexto" : "tInicio"); };
+
+  /* ---------- texto -> fluxograma ---------- */
+  function aviso(m) { var a = $("#aviso"); a.textContent = m || ""; a.style.display = m ? "block" : "none"; }
+  $("#bEscrever").onclick = function () { novo(""); tela("tTexto"); };
+  $("#bTextoVoltar").onclick = function () { guardarSeTiverTexto(); desenharLista(); tela("tInicio"); };
+  function guardarSeTiverTexto() { if (atual && ($("#texto").value.trim() || atual.xml)) guardarAtual(true); }
+  $("#bDesenhar").onclick = function () {
+    var texto = $("#texto").value.trim();
+    if (!texto) { aviso("Escreva ou grave o texto primeiro."); return; }
+    var r;
+    try { r = T.gerar(texto, T.TREINO_PADRAO, {}); } catch (e) { aviso("Não consegui ler este texto: " + e.message); return; }
+    if (!r.xml) { aviso((r.avisos || []).join(" ") || "Não encontrei nenhum passo no texto."); return; }
+    if (atual.xml) {
+      folha("<h2>Desenhar de novo?</h2><div>O desenho atual, com os ajustes que você fez à mão, será trocado pelo que sair do texto.</div><button class='forte' id='fSim'>Desenhar de novo</button><button id='fNao'>Ficar com o desenho atual</button>");
+      $("#fSim").onclick = function () { fecharFolha(); abrirDesenho(r.xml, r); };
+      $("#fNao").onclick = function () { fecharFolha(); abrirDesenho(atual.xml); };
+    } else abrirDesenho(r.xml, r);
+  };
+
+  /* ---------- editor ---------- */
+  function traduz(modelo, troca) { var s = PT[modelo] || modelo; return s.replace(/{([^}]+)}/g, function (_, k) { return (troca || {})[k] || "{" + k + "}"; }); }
+  function criarEditor() {
+    if (modeler) return;
+    modeler = new BpmnJS({ container: $("#canvas"), textRenderer: { defaultStyle: { fontSize: 13 }, externalStyle: { fontSize: 12 } }, additionalModules: [{ translate: ["value", traduz] }] });
+    modeler.on("commandStack.changed", function () { clearTimeout(criarEditor.t); criarEditor.t = setTimeout(function () { guardarAtual(true); }, 1500); });
+    window.fbModeler = modeler;
+    toque($("#canvas"));
+  }
+  function abrirDesenho(xml, r) {
+    tela("tDesenho"); criarEditor();
+    return modeler.importXML(xml).then(function () {
+      modeler.get("canvas").zoom("fit-viewport", "auto");
+      if (r) {
+        var m = /<bpmn:participant[^>]*name="([^"]+)"/.exec(xml) || /<bpmn:process[^>]*name="([^"]+)"/.exec(xml);
+        if (atual.nome === "Sem título" && m && m[1] && m[1] !== "Processo") atual.nome = m[1];
+        atual.xml = xml; toast(r.resumo || "Fluxograma desenhado");
+      }
+      $("#nomeDes").textContent = atual.nome;
+      return guardarAtual(true);
+    }, function (e) { toast("Não consegui abrir o desenho: " + e.message); tela("tTexto"); });
+  }
+  function selecionado() { var s = modeler.get("selection").get(); return s.length === 1 ? s[0] : null; }
+  $("#bDesfazer").onclick = function () { modeler.get("commandStack").undo(); };
+  $("#bRefazer").onclick = function () { modeler.get("commandStack").redo(); };
+  $("#bPecas").onclick = function () { var c = $("#canvas"); c.classList.toggle("pecas"); if (c.classList.contains("pecas")) toast("Arraste uma peça da lista para o desenho. Toque em “Peças novas” de novo para esconder."); };
+  $("#bAjustar").onclick = function () { modeler.get("canvas").zoom("fit-viewport", "auto"); };
+  $("#bRenomear").onclick = function () {
+    var el = selecionado(); if (!el) { toast("Toque num quadro primeiro"); return; }
+    folha("<h2>Nome do quadro</h2><input id='fNome' value=\"" + esc(el.businessObject.name || "") + "\"><button class='forte' id='fOk'>Trocar o nome</button>");
+    setTimeout(function () { $("#fNome").focus(); }, 80);
+    $("#fOk").onclick = function () { modeler.get("modeling").updateLabel(el, $("#fNome").value.trim()); fecharFolha(); };
+  };
+  $("#bApagar").onclick = function () {
+    var s = modeler.get("selection").get(); if (!s.length) { toast("Toque num quadro primeiro"); return; }
+    modeler.get("modeling").removeElements(s.slice()); toast("Apagado. “Desfazer” traz de volta.");
+  };
+  $("#bTexto").onclick = function () { guardarAtual(true).then(function () { tela("tTexto"); }); };
+  $("#bDesenhoVoltar").onclick = function () { guardarAtual(true).then(function () { desenharLista(); tela("tInicio"); }); };
+  $("#bSalvar").onclick = function () {
+    folha("<h2>Guardar com que nome?</h2><input id='fNome' value=\"" + esc(atual.nome === "Sem título" ? "" : atual.nome) + "\" placeholder='Nome do fluxograma'><button class='forte' id='fOk'>Guardar</button>");
+    setTimeout(function () { $("#fNome").focus(); }, 80);
+    $("#fOk").onclick = function () { atual.nome = $("#fNome").value.trim() || "Sem título"; $("#nomeDes").textContent = atual.nome; fecharFolha(); guardarAtual(); };
+  };
+
+  /* ---------- toque: o editor só entende mouse; aqui o dedo vira mouse, e dois dedos movem e ampliam ---------- */
+  function toque(cont) {
+    var um = null, dois = null, ultToque = 0, ultAlvo = null, moveu = false;
+    function rato(tipo, t, alvo, extra) {
+      var o = { bubbles: true, cancelable: true, view: window, clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY, button: 0, buttons: tipo === "mouseup" ? 0 : 1, detail: (extra && extra.detail) || 1 };
+      (alvo || document.elementFromPoint(t.clientX, t.clientY) || cont).dispatchEvent(new MouseEvent(tipo, o));
+    }
+    function dist(a, b) { return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
+    function meio(a, b) { return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; }
+    cont.addEventListener("touchstart", function (e) {
+      if (e.target.closest("input,textarea,[contenteditable]")) return;
+      e.preventDefault();
+      if (e.touches.length === 1) { um = e.touches[0]; moveu = false; rato("mousemove", um, e.target); rato("mousedown", um, e.target); }
+      else if (e.touches.length === 2) {
+        if (um) { rato("mouseup", um); um = null; }
+        var c = modeler.get("canvas");
+        dois = { d: dist(e.touches[0], e.touches[1]), m: meio(e.touches[0], e.touches[1]), z: c.zoom() };
+      }
+    }, { passive: false });
+    cont.addEventListener("touchmove", function (e) {
+      if (e.target.closest("input,textarea,[contenteditable]")) return;
+      e.preventDefault();
+      if (dois && e.touches.length === 2) {
+        var c = modeler.get("canvas"), m = meio(e.touches[0], e.touches[1]), r = cont.getBoundingClientRect();
+        c.scroll({ dx: m.x - dois.m.x, dy: m.y - dois.m.y });
+        var z = Math.max(0.2, Math.min(4, dois.z * dist(e.touches[0], e.touches[1]) / dois.d));
+        c.zoom(z, { x: m.x - r.left, y: m.y - r.top });
+        dois.m = m;
+      } else if (um && e.touches.length === 1) {
+        var t = e.touches[0];
+        if (Math.hypot(t.clientX - um.clientX, t.clientY - um.clientY) > 4) moveu = true;
+        um = t; rato("mousemove", t);
+      }
+    }, { passive: false });
+    function fim(e) {
+      if (e.target.closest("input,textarea,[contenteditable]")) return;
+      e.preventDefault();
+      if (dois && e.touches.length < 2) dois = null;
+      if (um && e.touches.length === 0) {
+        var t = e.changedTouches[0], alvo = document.elementFromPoint(t.clientX, t.clientY) || cont;
+        rato("mouseup", t, alvo);
+        if (!moveu) {
+          rato("click", t, alvo);
+          var agora = Date.now();
+          if (agora - ultToque < 350 && ultAlvo === alvo) rato("dblclick", t, alvo, { detail: 2 });
+          ultToque = agora; ultAlvo = alvo;
+        }
+        um = null;
+      }
+    }
+    cont.addEventListener("touchend", fim, { passive: false });
+    cont.addEventListener("touchcancel", fim, { passive: false });
+  }
+
+  /* ---------- enviar: imagem, PDF ou arquivo do editor ---------- */
+  function imagem(mime, k) {
+    return modeler.saveSVG().then(function (r) {
+      return new Promise(function (ok, falha) {
+        var img = new Image();
+        img.onload = function () {
+          var max = 6000, borda = 16;
+          if (img.width * k > max || img.height * k > max) k = Math.min(max / img.width, max / img.height);
+          var c = document.createElement("canvas");
+          c.width = Math.ceil((img.width + 2 * borda) * k); c.height = Math.ceil((img.height + 2 * borda) * k);
+          var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = "high";
+          g.drawImage(img, borda * k, borda * k, img.width * k, img.height * k);
+          ok({ dados: c.toDataURL(mime, 0.92).split(",")[1], w: c.width, h: c.height });
+        };
+        img.onerror = function () { falha(new Error("não foi possível montar a imagem")); };
+        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(r.svg);
+      });
+    });
+  }
+  /* PDF de uma página com a imagem (JPEG) dentro, no tamanho A4 deitado ou em pé conforme o desenho */
+  function pdf(jpg) {
+    var bin = atob(jpg.dados), deitado = jpg.w >= jpg.h, W = deitado ? 842 : 595, H = deitado ? 595 : 842, m = 24;
+    var esc2 = Math.min((W - 2 * m) / jpg.w, (H - 2 * m) / jpg.h), w = jpg.w * esc2, h = jpg.h * esc2, x = (W - w) / 2, y = (H - h) / 2;
+    var conteudo = "q " + w.toFixed(2) + " 0 0 " + h.toFixed(2) + " " + x.toFixed(2) + " " + y.toFixed(2) + " cm /Im0 Do Q";
+    var objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>",
+      "<< /Type /XObject /Subtype /Image /Width " + jpg.w + " /Height " + jpg.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + bin.length + " >>\nstream\n" + bin + "\nendstream",
+      "<< /Length " + conteudo.length + " >>\nstream\n" + conteudo + "\nendstream"];
+    var out = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n", pos = [];
+    objs.forEach(function (o, i) { pos.push(out.length); out += (i + 1) + " 0 obj\n" + o + "\nendobj\n"; });
+    var xref = out.length;
+    out += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n" + pos.map(function (p) { return ("0000000000" + p).slice(-10) + " 00000 n \n"; }).join("");
+    out += "trailer\n<< /Size " + (objs.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF";
+    return btoa(out);
+  }
+  function enviar(tipo, modo) {
+    var nome = nomeArquivo(atual.nome), feito;
+    if (tipo === "png") feito = imagem("image/png", 2).then(function (i) { A.enviar(nome + ".png", "image/png", i.dados, modo); });
+    else if (tipo === "pdf") feito = imagem("image/jpeg", 2.5).then(function (i) { A.enviar(nome + ".pdf", "application/pdf", pdf(i), modo); });
+    else feito = modeler.saveXML({ format: true }).then(function (r) { A.enviar(nome + ".bpmn", "application/xml", btoa(unescape(encodeURIComponent(r.xml))), modo); });
+    return feito.then(function () { if (modo === "baixar") toast("Salvo na pasta Download do aparelho"); }, function (e) { toast("Não deu certo: " + e.message); });
+  }
+  $("#bEnviar").onclick = function () {
+    folha("<h2>Enviar ou salvar</h2>" +
+      "<button class='forte' data-t='pdf' data-m='compartilhar'>Enviar em PDF (WhatsApp, e-mail…)</button>" +
+      "<button data-t='png' data-m='compartilhar'>Enviar como imagem</button>" +
+      "<button data-t='bpmn' data-m='compartilhar'>Enviar o arquivo editável (.bpmn)</button>" +
+      "<button data-t='pdf' data-m='baixar'>Salvar o PDF no aparelho</button>" +
+      "<button data-t='png' data-m='baixar'>Salvar a imagem no aparelho</button>");
+    $("#folhaCx").onclick = function (e) { var b = e.target.closest("button[data-t]"); if (!b) return; fecharFolha(); enviar(b.getAttribute("data-t"), b.getAttribute("data-m")); };
+  };
+
+  /* ---------- botão Voltar do Android ---------- */
+  function voltar() {
+    if ($("#folha").classList.contains("ativa")) { fecharFolha(); return true; }
+    if ($("#tDesenho").classList.contains("ativa")) { $("#bDesenhoVoltar").click(); return true; }
+    if ($("#tTexto").classList.contains("ativa")) { $("#bTextoVoltar").click(); return true; }
+    if ($("#tGravar").classList.contains("ativa")) { if (!$("#bParar").disabled) $("#bGravarVoltar").click(); return true; }
+    return false;
+  }
+  window.appVoltar = voltar;
+
+  desenharLista();
+  window.fb = { enviar: enviar, pdf: pdf, imagem: imagem, listar: listar };
+})();
