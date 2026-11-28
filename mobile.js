@@ -114,6 +114,7 @@
     if (tipo === "transcricao_erro") { toast("Não foi possível transcrever: " + valor); tela(atual ? "tTexto" : "tInicio"); return; }
     if (tipo === "voltar") return voltar();
     if (tipo === "aviso") toast(String(valor));
+    if (tipo === "gravado") $("#estado").textContent = "Gravação de " + valor + " recebida. Transcrevendo no aparelho; pode levar alguns minutos, deixe a tela aberta.";
   };
   $("#bGravar").onclick = function () { comecarGravacao(false); };
   $("#bMaisAudio").onclick = function () { comecarGravacao(true); };

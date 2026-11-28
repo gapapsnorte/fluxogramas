@@ -8,30 +8,58 @@
   function evento(t, v) { if (window.appEvento) window.appEvento(t, v); }
 
   /* ---------- gravação ---------- */
+  /* O som do microfone é guardado direto, amostra por amostra (Web Audio). A 1ª versão gravava em arquivo compactado
+     (MediaRecorder) e pedia ao navegador para abri-lo depois; no iPhone o Safari só devolvia o começo da gravação. */
+  var ctxGrav = null, noGrav = null, fonteGrav = null, trava = null;
+  function telaAcesa(sim) {
+    if (sim) { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(function (t) { trava = t; }, function () { }); }
+    else if (trava) { try { trava.release(); } catch (e) { } trava = null; }
+  }
   function iniciar() {
-    cancelado = false; pedacos = [];
-    if (!navigator.mediaDevices || !window.MediaRecorder) { evento("transcricao_erro", "este navegador não grava áudio"); return ""; }
-    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true } }).then(function (s) {
-      if (cancelado) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-      fluxo = s; gravador = new MediaRecorder(s);
-      gravador.ondataavailable = function (e) { if (e.data && e.data.size) pedacos.push(e.data); };
-      gravador.start(1000);
-    }, function () { evento("transcricao_erro", "o microfone não foi autorizado. Autorize nas configurações do navegador e tente de novo"); });
+    cancelado = false; pedacos = []; gravador = null;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!navigator.mediaDevices || !AC) { evento("transcricao_erro", "este navegador não grava áudio"); return ""; }
+    // o contexto de áudio nasce aqui, dentro do toque no botão: o iPhone não deixa criá-lo depois
+    try { ctxGrav = new AC(); if (ctxGrav.resume) ctxGrav.resume(); } catch (e) { evento("transcricao_erro", "não consegui abrir o áudio do aparelho"); return ""; }
+    telaAcesa(true);
+    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } }).then(function (s) {
+      if (cancelado || !ctxGrav) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      fluxo = s; gravador = { taxa: ctxGrav.sampleRate };
+      fonteGrav = ctxGrav.createMediaStreamSource(s);
+      noGrav = ctxGrav.createScriptProcessor(4096, 1, 1);
+      noGrav.onaudioprocess = function (e) { if (gravador) pedacos.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+      fonteGrav.connect(noGrav); noGrav.connect(ctxGrav.destination);   // sem saída ligada o iPhone não chama o processador; ele não toca nada
+      if (ctxGrav.state === "suspended" && ctxGrav.resume) ctxGrav.resume();
+    }, function () { soltar(); evento("transcricao_erro", "o microfone não foi autorizado. Autorize nas configurações do navegador e tente de novo"); });
     return "";
   }
-  function soltar() { if (fluxo) fluxo.getTracks().forEach(function (t) { t.stop(); }); fluxo = null; }
-  function parar() {
-    if (!gravador) { evento("transcricao_erro", "a gravação não chegou a começar"); return; }
-    var g = gravador; gravador = null;
-    g.onstop = function () {
-      soltar();
-      var blob = new Blob(pedacos, { type: g.mimeType || "audio/mp4" }); pedacos = [];
-      blob.arrayBuffer().then(amostras16k).then(transcrever).then(function (t) { evento("transcricao_fim", t); },
-        function (e) { console.error(e); evento("transcricao_erro", (e && e.message) || String(e)); });
-    };
-    g.stop();
+  function soltar() {
+    if (noGrav) { try { noGrav.disconnect(); fonteGrav.disconnect(); } catch (e) { } noGrav.onaudioprocess = null; }
+    noGrav = fonteGrav = null;
+    if (fluxo) fluxo.getTracks().forEach(function (t) { t.stop(); }); fluxo = null;
+    if (ctxGrav) { try { ctxGrav.close(); } catch (e) { } ctxGrav = null; }
   }
-  function cancelar() { cancelado = true; if (gravador) { try { gravador.onstop = null; gravador.stop(); } catch (e) { } gravador = null; } soltar(); }
+  /* amostras na taxa do aparelho (44,1 ou 48 kHz) -> 16 kHz */
+  function para16k(blocos, taxa) {
+    var total = 0; blocos.forEach(function (b) { total += b.length; });
+    if (!total) return Promise.reject(new Error("o microfone não entregou som. Feche outros aplicativos que usem o microfone e tente de novo"));
+    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var off = new OAC(1, Math.max(1, Math.ceil(total * 16000 / taxa)), 16000), buf = off.createBuffer(1, total, taxa), canal = buf.getChannelData(0), p = 0;
+    blocos.forEach(function (b) { canal.set(b, p); p += b.length; });
+    var f = off.createBufferSource(); f.buffer = buf; f.connect(off.destination); f.start();
+    return off.startRendering().then(function (r) { return r.getChannelData(0); });
+  }
+  function parar() {
+    if (!gravador) { soltar(); telaAcesa(false); evento("transcricao_erro", "a gravação não chegou a começar; toque em Gravar de novo"); return; }
+    var taxa = gravador.taxa, blocos = pedacos; gravador = null; pedacos = [];
+    soltar();
+    var seg = 0; blocos.forEach(function (b) { seg += b.length; }); seg = Math.round(seg / taxa);
+    evento("gravado", Math.floor(seg / 60) + ":" + (seg % 60 < 10 ? "0" : "") + (seg % 60));
+    window.__ultimaGravacao = seg;
+    para16k(blocos, taxa).then(transcrever).then(function (t) { telaAcesa(false); evento("transcricao_fim", t); },
+      function (e) { telaAcesa(false); console.error(e); evento("transcricao_erro", (e && e.message) || String(e)); });
+  }
+  function cancelar() { cancelado = true; gravador = null; pedacos = []; soltar(); telaAcesa(false); }
 
   /* qualquer áudio que o navegador saiba abrir -> 16 kHz, mono, de -1 a 1 */
   function amostras16k(buf) {
