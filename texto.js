@@ -551,8 +551,28 @@
       if (/^e$/i.test(w[k] || "")) { var k2 = k + 1; if (/^(o|a)$/i.test(w[k2] || "")) k2++; if (w[k2] && ehNome(w[k2], k2)) k = k2 + 1; }
       if (verboEm(k)) suj[nome] = (suj[nome] || 0) + 1;
     }
-    return Object.keys(suj).filter(function (n) { return suj[n] >= 2 || (suj[n] >= 1 && cont[n] >= 2); })
+    var achados = Object.keys(suj).filter(function (n) { return suj[n] >= 2 || (suj[n] >= 1 && cont[n] >= 2); })
       .map(function (n) { return { v: n, c: raia[n] || n }; });
+    /* (GPT, 29/11) cargo em minúscula como sujeito: "a supervisora verifica", "a escalista troca", "a comissão compara",
+       "o almoxarife guarda". Palavra com cara de cargo (-ora, -or, -ista, -eira, -eiro, -ente, -ário/-ária, -ife, -ão), depois
+       de "o/a" no começo da oração e antes de verbo, 2 vezes ou mais. */
+    // DESLIGADA (29/11): mesmo só em fala, tirou 0,2 da prosa longa; ganho de +0,8 nos textos do GPT. Ligar com __ligarCargos.
+    if (typeof globalThis !== "undefined" && globalThis.__ligarCargos && /(?:^|[^A-Za-zÀ-ÿ])(?:eu|a gente|você|né|tá)(?![A-Za-zÀ-ÿ])/i.test(texto)) {
+      var cargo = {}, RE_CARGO = /^[a-zà-ÿ]{4,}(?:ora|or|ista|eira|eiro|ente|ário|ária|ife|ão)$/, NAO_CARGO = /^(processo|pedido|caminhão|cartão|botão|portão|pão|mão|não|então|razão|solicitação|requisição|declaração|informação|devolução|prescrição|avaliação|reunião|sessão|questão|ação|anotação|lição|opção|situação|posição|condição|separação|conferência|valor|maior|menor|melhor|pior|anterior|posterior|exterior|interior|cor|amor|setor|elevador|computador|monitor|ventilador|carregador|primeiro|dinheiro|banheiro|terreiro|janeiro|fevereiro|inteiro|tempo|seguinte|corrente|diferente|presente|frente|cliente|ambiente|suficiente|necessário|horário|calendário|formulário|salário|diário|comentário|inventário|armário|ária)$/;
+      for (var j = 0; j + 2 < w.length; j++) {
+        if (!/^(o|a)$/i.test(limpo(w[j])) || /[.,;:!?]$/.test(w[j])) continue;
+        var pal = limpo(w[j + 1]).toLowerCase();
+        if (!RE_CARGO.test(pal) || NAO_CARGO.test(norm(pal)) || NAO_CARGO.test(pal) || livre.infinitivo(modelo, pal)) continue;
+        if (/[.,;:!?]$/.test(w[j + 1]) || !inicioOracao(j) || !verboEm(j + 2)) continue;
+        cargo[pal] = (cargo[pal] || 0) + 1;
+      }
+      Object.keys(cargo).forEach(function (pal) {
+        if (cargo[pal] < 2) return;
+        var c = pal.charAt(0).toUpperCase() + pal.slice(1);
+        if (!achados.some(function (x) { return norm(x.c) === norm(c); })) achados.push({ v: pal, c: c });
+      });
+    }
+    return achados;
   }
 
   /* Fala transcrita: tira o que é só conversa antes de ler — a abertura ("Bom, vou descrever como funciona o pedido de
@@ -748,6 +768,8 @@
       for (var i = a.length - 1; i >= 0 && tira < n; i--) { if (/\S/.test(a[i])) tira++; a.splice(i, 1); }
       return a.join("").replace(/\s*$/, " ") + corr.trim();
     });
+    // "Caso contrário a comissão descreve…" sem vírgula: põe a vírgula, para virar o ramo "Não" e não uma pergunta
+    if (!DESL[15]) t = t.replace(/(^|[.!?;]\s+)(caso contrário|do contrário|senão)\s+(?=[a-zà-ÿ])/gi, "$1$2, ");
     if (!DESL[9]) t = t.replace(/(^|[.!?;]\s+)((?:(?:primeiro|depois|aí|ai|então|entao|além disso|por último|e)[,]?\s+)?(?:(?:você|a gente|eu|nós)\s+)?)(?:é importante|é preciso|é necessário|precisa|preciso|precisamos|tem que|temos que|tenho que)\s+([a-zà-ÿ]+r)(?![A-Za-zÀ-ÿ])/gi, function (m0, p1, p2, v) {
       return ehInf(v) ? p1 + p2 + presente3(v) : m0;
     });
