@@ -689,7 +689,7 @@
   function semGaguejo(t) { return String(t).replace(/(?<![A-Za-zÀ-ÿ])(?:vou|vai|fui|foi)\s+e\s+(?=[a-zà-ÿ])/gi, "").replace(/(?<![A-Za-zÀ-ÿ])([A-Za-zÀ-ÿ]+)(\s+\1(?![A-Za-zÀ-ÿ]))+/g, function (m0, w) { return /^(que|tá|ta|né|não|nao)$/i.test(w) ? m0 : w; }); }
   /* Pergunta que abre a gravação sem ser dirigida a ninguém: "Como é que eu faço a finalização do meu cabelo?",
      "Como é o processo para eu pegar minha bicicleta?", "Como eu faço para escolher um local…?" — vira o título. */
-  var RE_PERGUNTA_ABERTURA = /^(?:(?:bom|então|entao|tá|ta|ok)[,.]?\s+)*(?:e\s+)?como\s+(?:é\s+que\s+)?(?:(?:eu|a gente|nós|se|você|vocês)\s+)?(?:faço|faz|fazemos|é|funciona|foi|fica|acontece)\s+(?:o\s+processo\s+|o\s+passo\s+a\s+passo\s+)?(?:(?:para|pra)\s+(?:eu\s+|a gente\s+|nós\s+)?)?(.{3,120}?)\s*\?$/i;
+  var RE_PERGUNTA_ABERTURA = /^(?:(?:bom|então|entao|tá|ta|ok)[,.]?\s+)*(?:e\s+)?como\s+(?:é\s+que\s+|que\s+)?(?:(?:eu|a gente|nós|se|você|vocês)\s+)?(?:faço|faz|fazemos|é|funciona|foi|fica|acontece)\s+(?:o\s+processo\s+|o\s+passo\s+a\s+passo\s+)?(?:(?:para|pra)\s+(?:eu\s+|a gente\s+|nós\s+)?)?(.{3,120}?)\s*\?$/i;
   /* "eu preciso decidir", "eu quero andar", "você precisa esperar", "consigo dirigir", "tem que ir": o auxiliar sai e o
      verbo principal fica conjugado ("decide", "anda", "espera"), que é como o leitor treinado reconhece um passo. */
   var RE_AUXILIAR = /(?<![A-Za-zÀ-ÿ])(?:preciso|precisa|precisamos|precisam|quero|quer|queremos|querem|consigo|consegue|conseguimos|conseguem|tenho que|tem que|temos que|têm que|tenho de|tem de|posso|podemos|devo|deve|devemos|vou ter que|vai ter que|vamos ter que)\s+(?:agora\s+|então\s+|já\s+|só\s+|também\s+|sempre\s+)?([a-zà-ÿ]+(?:ar|er|ir|or|ôr|pôr))(?![A-Za-zÀ-ÿ])/gi;
@@ -713,8 +713,33 @@
     });
     return texto;
   }
+  /* Jeitos de falar que o Whisper transcreve e o leitor não entende (gravação do Grupo Condutor, 29/11):
+     - ponto no meio da frase: "precisa da data. que foi determinada" → junta (frase nova não começa com minúscula);
+       frase solta começando com "que" sai;
+     - conector de abertura: "Primeiro de tudo", "Antes de tudo", "Na sequência", "a primeira coisa que a gente faz é";
+     - "a gente da DIRAPS", "nós da equipe" → "a gente" (é quem narra);
+     - "pode acontecer da gente se articular" → "a gente se articula". */
+  var RE_CONECTOR_INICIO = /(^|[.!?]\s+|,\s*)(?:e\s+)?(?:então,?\s+)?(?:primeiro de tudo|antes de tudo|antes de mais nada|na sequência|em sequência|logo em seguida|a primeira coisa que (?:a gente|eu|nós) (?:faz|faço|fazemos) é|o primeiro passo é|a primeira coisa é)\s*,?\s+/gi;
+  function falaWhisper(texto, livre, modelo) {
+    var t = String(texto), DESL = (typeof globalThis !== "undefined" && globalThis.__desligarFala) || {};
+    function ehInf(v) { var n = norm(v); return !!IRREG3[n] || (/(ar|er|ir|or)$/.test(n) && livre.infinitivo(modelo, v) === n); }
+    // frase solta que é só oração relativa ("…da data. que foi determinada na reunião anterior.") sai inteira
+    if (!DESL[1]) t = t.replace(/([.!?])\s+que\s[^.!?]*[.!?]/g, "$1");
+    // "é pesquisar. O local onde…" → "é pesquisar o local onde…" (antes de pôr maiúsculas)
+    // (testado em 29/11: emendar "pesquisar. O local" não mudou as gravações e tirou 0,5 da validação cruzada; desligado)
+    // (testado em 29/11: juntar toda frase que continua em minúscula piorou o R7-007; ficou só o caso do "que" acima)
+    if (!DESL[4]) t = t.replace(RE_CONECTOR_INICIO, function (m0, antes) { return antes; });
+    if (!DESL[5]) t = t.replace(/(^|[.!?]\s+)([a-zà-ÿ])/g, function (m0, p1, l) { return p1 + l.toUpperCase(); });
+    if (!DESL[6]) t = t.replace(/(?<![A-Za-zÀ-ÿ])((?:[EeAa]\s+)?(?:a gente|nós))\s+d[aoe]s?\s+[A-ZÀ-Ý][\wÀ-ÿ]*(?:\s+[A-ZÀ-Ý][\wÀ-ÿ]*)?/g, "$1");
+    // (testado em 29/11: "começa a dar" → "dá" piorou a prosa longa real; desligado)
+    if (!DESL[8]) t = t.replace(/(?<![A-Za-zÀ-ÿ])pode acontecer\s+(?:da\s+gente|de\s+a\s+gente|de\s+nós|de\s+eu)\s+(se\s+)?([a-zà-ÿ]+r)(?![A-Za-zÀ-ÿ])/gi, function (m0, se, v) {
+      return ehInf(v) ? "a gente " + (se || "") + presente3(v) : m0;
+    });
+    return t;
+  }
   function semConversa(texto, livre, modelo, ent) {
     if (ent) texto = ent.texto;
+    if (livre && modelo) texto = falaWhisper(texto, livre, modelo);
     texto = semGaguejo(texto);
     if (livre && modelo) texto = pedidos(texto, livre, modelo);
     var ehCorrida = corrida(texto);
