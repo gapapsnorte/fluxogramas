@@ -735,6 +735,16 @@
     if (!DESL[8]) t = t.replace(/(?<![A-Za-zÀ-ÿ])pode acontecer\s+(?:da\s+gente|de\s+a\s+gente|de\s+nós|de\s+eu)\s+(se\s+)?([a-zà-ÿ]+r)(?![A-Za-zÀ-ÿ])/gi, function (m0, se, v) {
       return ehInf(v) ? "a gente " + (se || "") + presente3(v) : m0;
     });
+    // (festa, 29/11) "Primeiro, é importante definir a data", "precisa quantificar a comida": no COMEÇO da frase (ou logo
+    // depois de um conector), o modal impessoal sai e o verbo fica conjugado. Só aí: no meio da frase isso piorou outras provas.
+    if (!DESL[9]) t = t.replace(/(^|[.!?;]\s+)((?:(?:primeiro|depois|aí|ai|então|entao|além disso|por último|e)[,]?\s+)?(?:(?:você|a gente|eu|nós)\s+)?)(?:é importante|é preciso|é necessário|precisa|preciso|precisamos|tem que|temos que|tenho que)\s+([a-zà-ÿ]+r)(?![A-Za-zÀ-ÿ])/gi, function (m0, p1, p2, v) {
+      return ehInf(v) ? p1 + p2 + presente3(v) : m0;
+    });
+    // "fique esperando as pessoas chegarem", "fica olhando a fila": ficar + gerúndio → o verbo do gerúndio
+    if (!DESL[10]) t = t.replace(/(?<![A-Za-zÀ-ÿ])(?:fique|fica|fico|ficamos|ficar)\s+([a-zà-ÿ]+)(ando|endo|indo)(?![A-Za-zÀ-ÿ])/gi, function (m0, r, g) {
+      var v = r + (g === "ando" ? "ar" : g === "endo" ? "er" : "ir");
+      return ehInf(v) ? presente3(v) : m0;
+    });
     return t;
   }
   function semConversa(texto, livre, modelo, ent) {
