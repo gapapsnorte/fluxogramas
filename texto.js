@@ -790,7 +790,10 @@
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
-  function lerLivre(texto, leitor, treino, livre, modelo, extraOpc) {
+  function lerLivre(texto, leitor, treino, livre, modeloTodo, extraOpc) {
+    // fala longa: a limpeza (verbos, pessoas, pedidos) usa o dicionário do modelo de entrevista, que conhece os verbos
+    // dos lotes de fala; a leitura em si (livre.ler) escolhe o modelo sozinha a partir de modeloTodo
+    var modelo = modeloTodo.entrevista && livre.falaLonga && livre.falaLonga(texto) ? modeloTodo.entrevista : modeloTodo;
     var ent = entrevista(texto), narrador = ent && ent.narrador || "";
     var limpo = semConversa(texto, livre, modelo, ent); texto = trocarPronomes(limpo.texto, livre, modelo);
     if (ent && ent.titulo) limpo.titulo = ent.titulo;

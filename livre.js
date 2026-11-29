@@ -719,8 +719,23 @@
   }
   var RE_APRESENTA = /^(?:eu\s+)?(?:quero|vou|gostaria de|preciso)\s+(?:descrever|mostrar|explicar|desenhar|contar)\s+(?:a |o |como (?:é|e) (?:a |o )?)?(.+?)(?:\s+(?:do|desde o) momento\b.*|[:.])?$/i;
 
+  // fala longa: 200+ palavras em no máximo 4 parágrafos, e corrida (quase sem ponto) ou cheia de marcas de fala
+  function falaLonga(texto) {
+    var t = String(texto), pal = t.split(/\s+/).filter(Boolean).length;
+    if (pal < 200 || t.split("\n").filter(function (l) { return l.trim(); }).length > 4) return false;
+    var pontos = (t.match(/[.!?;]/g) || []).length;
+    var marcas = (t.match(/(?:^|[\s,.])(?:aí|né|daí|tá|então|beleza|pronto)(?=[\s,.!?]|$)/gi) || []).length;
+    return pal / (pontos + 1) >= 22 || marcas >= 5;
+  }
   function ler(modelo, texto, opc) {
     opc = opc || {};
+    /* fala longa e corrida (entrevista gravada, relato de 200+ palavras em parágrafo, com "aí", "né"…): lê com o modelo
+       treinado também com os lotes de entrevista (modelo.entrevista), antes de qualquer outra escolha — fala não é norma,
+       mesmo com "vai ter que" e futuro. O resto fica com o geral (ou o de norma, abaixo). */
+    if (modelo.entrevista && !opc.tags && !opc._ent && !opc._norma && !raiz.__tagsOraculo && falaLonga(texto)) {
+      var opcE = { _ent: true }; Object.keys(opc).forEach(function (c) { opcE[c] = opc[c]; });
+      return ler(modelo.entrevista, texto, opcE);
+    }
     var P = preparar(modelo, texto, opc.extras), toks = P.toks, info = P.info;
     // (gancho só para medição no treino: etiquetas certas no lugar das do classificador)
     var tags = opc.tags || (raiz.__tagsOraculo && raiz.__tagsOraculo(texto, toks)) || etiquetar(modelo, P.fixos);
@@ -1499,7 +1514,7 @@
 
   var api = { lerTabela: lerTabela, tipoDoNome: tipoDoNome, TAGS: TAGS, TIPOS: TIPOS, tokens: tokens, contexto: contexto, Lexico: Lexico, tracosFixos: tracosFixos, tracos: tracos,
     listaAtor: listaAtor, pontuar: pontuar, etiquetar: etiquetar, unidades: unidades, infinitivo: infinitivo, nomeTarefa: nomeTarefa, nomeDecisao: nomeDecisao,
-    candidatosAtor: candidatosAtor, tracosRamo: tracosRamo, tracosTipo: tracosTipo, preparar: preparar, ler: ler, ehLivre: ehLivre,
+    candidatosAtor: candidatosAtor, tracosRamo: tracosRamo, tracosTipo: tracosTipo, preparar: preparar, ler: ler, ehLivre: ehLivre, falaLonga: falaLonga,
     norm: norm, parecido: parecido, permitido: permitido };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   raiz.TextoLivre = api;
