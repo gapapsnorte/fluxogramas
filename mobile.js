@@ -114,9 +114,25 @@
     if (tipo === "transcricao_erro") { toast("Não foi possível transcrever: " + valor); tela(atual ? "tTexto" : "tInicio"); return; }
     if (tipo === "voltar") return voltar();
     if (tipo === "aviso") toast(String(valor));
+    if (tipo === "modelo_baixando") { $("#estado").textContent = "Baixando o modelo caprichado (só desta vez, uns 250 MB): " + valor + "%. Depois funciona sem internet."; $("#barra i").style.width = Math.max(2, +valor || 0) + "%"; return; }
     if (tipo === "gravado") $("#estado").textContent = "Gravação de " + valor + " recebida. Transcrevendo no aparelho; pode levar alguns minutos, deixe a tela aberta.";
   };
   $("#bGravar").onclick = function () { comecarGravacao(false); };
+  /* Rápida (Whisper base) ou Caprichada (Whisper small): só na versão web; o APK usa o modelo que vem dentro dele */
+  (function () {
+    if (!A.web) return;
+    var NOTAS = { rapida: "Mais leve e mais rápida; erra mais palavras. Boa para recados curtos.",
+      caprichada: "Erra bem menos palavras; leva umas 3 vezes mais tempo. Na primeira vez baixa uns 250 MB (melhor no Wi-Fi). O áudio continua só no aparelho." };
+    function marcar(q) {
+      [].forEach.call(document.querySelectorAll("#vozEscolha button"), function (b) { b.classList.toggle("escolhida", b.getAttribute("data-voz") === q); });
+      $("#vozNota").textContent = NOTAS[q];
+    }
+    $("#vozEscolha").style.display = "block";
+    marcar(A.obter("voz") || "rapida");
+    [].forEach.call(document.querySelectorAll("#vozEscolha button"), function (b) {
+      b.onclick = function () { var q = b.getAttribute("data-voz"); A.guardar("voz", q); marcar(q); };
+    });
+  })();
   $("#bMaisAudio").onclick = function () { comecarGravacao(true); };
   $("#bParar").onclick = pararGravacao;
   $("#bGravarVoltar").onclick = function () { if (gravando) { gravando = false; clearInterval(cronometro); } A.gravarCancelar(); tela(anexar && atual ? "tTexto" : "tInicio"); };
@@ -169,6 +185,52 @@
   $("#bRefazer").onclick = function () { modeler.get("commandStack").redo(); };
   $("#bPecas").onclick = function () { var c = $("#canvas"); c.classList.toggle("pecas"); if (c.classList.contains("pecas")) toast("Arraste uma peça da lista para o desenho. Toque em “Peças novas” de novo para esconder."); };
   $("#bAjustar").onclick = function () { modeler.get("canvas").zoom("fit-viewport", "auto"); };
+  /* Cor dos quadros: os mesmos três conjuntos do programa do PC (pastel, sério, vivo), com fundo e borda casados */
+  var PALETAS = {
+    pastel: [["Azul", "#dbeafe", "#1f5fa8"], ["Verde", "#dcf5e6", "#13915a"], ["Amarelo", "#fff3c4", "#a87900"], ["Laranja", "#ffe4cc", "#b85c00"],
+      ["Vermelho", "#fde0dd", "#c0392b"], ["Roxo", "#ece3fb", "#6b3fb5"], ["Rosa", "#fde2ef", "#b03a78"], ["Cinza", "#eef0f3", "#5b6575"]],
+    serio: [["Azul", "#e8eef6", "#1f5fa8"], ["Verde", "#e3efe9", "#0f6b45"], ["Ocre", "#f4ecd6", "#7a5a00"], ["Terra", "#f3e3da", "#8f3d12"],
+      ["Vinho", "#f1dedc", "#8f1d1d"], ["Índigo", "#e6e2ee", "#4a3a78"], ["Petróleo", "#dcebed", "#1c5f6b"], ["Grafite", "#e5e7eb", "#1d2430"]],
+    vivo: [["Azul", "#a9cdf5", "#0f3a6b"], ["Verde", "#9fdcbb", "#0a5c39"], ["Amarelo", "#ffe066", "#6b5500"], ["Laranja", "#ffbf80", "#8a4500"],
+      ["Vermelho", "#f5a39e", "#8f1d1d"], ["Roxo", "#c9b3f2", "#48278a"], ["Rosa", "#f5a8cd", "#8f2a5c"], ["Cinza", "#c5cbd3", "#374151"]]
+  };
+  var NOMES_PALETA = { pastel: "Pastel", serio: "Sério", vivo: "Vivo" };
+  function quadrosDoDesenho() {
+    return modeler.get("elementRegistry").filter(function (e) { return !e.labelTarget && /^bpmn:(.*Task|.*Event|.*Gateway|SubProcess|CallActivity)$/.test(e.type); });
+  }
+  function abrirCores(paleta) {
+    paleta = PALETAS[paleta] ? paleta : (A.obter("paleta") || "pastel");
+    var sel = modeler.get("selection").get().filter(function (e) { return !e.labelTarget; });
+    var h = "<h2>Cor</h2><div style='color:var(--suave);font-size:14px;margin-top:-4px'>" +
+      (sel.length ? (sel.length === 1 ? "Para o quadro tocado." : "Para os " + sel.length + " itens escolhidos.") : "Nenhum quadro tocado: escolha a cor e toque em “Pintar todos”, ou feche e toque num quadro.") + "</div>" +
+      "<div class='paletas'>" + Object.keys(PALETAS).map(function (k) { return "<button data-p='" + k + "'" + (k === paleta ? " class='escolhida'" : "") + ">" + NOMES_PALETA[k] + "</button>"; }).join("") + "</div>" +
+      "<div class='amostras'>" + PALETAS[paleta].map(function (c, i) { return "<button data-c='" + i + "' style='background:" + c[1] + ";border-color:" + c[2] + ";color:" + c[2] + "'>" + c[0] + "</button>"; }).join("") +
+      "<button class='sem' data-c='sem'>Sem cor</button></div>" +
+      "<button id='fTodos'>Pintar todos os quadros com a última cor</button>";
+    folha(h);
+    var ultima = null;
+    function aplicar(alvo, c) {
+      if (!alvo.length) { toast("Toque num quadro primeiro, ou use “Pintar todos”"); return false; }
+      modeler.get("modeling").setColor(alvo, c ? { fill: c[1], stroke: c[2] } : { fill: undefined, stroke: undefined });
+      return true;
+    }
+    [].forEach.call(document.querySelectorAll(".paletas button"), function (b) {
+      b.onclick = function () { A.guardar("paleta", b.getAttribute("data-p")); abrirCores(b.getAttribute("data-p")); };
+    });
+    [].forEach.call(document.querySelectorAll(".amostras button"), function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute("data-c"), c = k === "sem" ? null : PALETAS[paleta][+k];
+        ultima = { c: c };
+        if (sel.length) { if (aplicar(sel, c)) fecharFolha(); }
+        else toast((c ? c[0] : "Sem cor") + " escolhida. Agora toque em “Pintar todos”.");
+      };
+    });
+    $("#fTodos").onclick = function () {
+      if (!ultima) { toast("Escolha uma cor primeiro"); return; }
+      if (aplicar(quadrosDoDesenho(), ultima.c)) { fecharFolha(); toast("Pronto. “Desfazer” volta como estava."); }
+    };
+  }
+  $("#bCor").onclick = function () { abrirCores(); };
   $("#bRenomear").onclick = function () {
     var el = selecionado(); if (!el) { toast("Toque num quadro primeiro"); return; }
     folha("<h2>Nome do quadro</h2><input id='fNome' value=\"" + esc(el.businessObject.name || "") + "\"><button class='forte' id='fOk'>Trocar o nome</button>");

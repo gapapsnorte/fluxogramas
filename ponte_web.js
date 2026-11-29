@@ -75,7 +75,11 @@
   function transcrever(amostras) {
     if (amostras.length < 8000) throw new Error("gravação curta demais");
     modulo = modulo || import("./transcrever.js");
-    return modulo.then(function (m) { return m.transcrever(amostras, function (pct) { evento("transcricao_progresso", pct); }); });
+    var qual = localStorage.getItem(P + "voz") || "rapida";
+    return modulo.then(function (m) {
+      return m.transcrever(amostras, function (pct) { evento("transcricao_progresso", pct); }, qual,
+        function (pct) { evento("modelo_baixando", pct); });
+    });
   }
 
   /* ---------- arquivos ---------- */
