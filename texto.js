@@ -519,11 +519,15 @@
     // a quebra de linha conta como fim de frase ("¶")
     var w = String(texto).replace(/\s*\n\s*/g, " ¶ ").split(/\s+/).filter(Boolean), cont = {}, suj = {}, raia = {};
     function limpo(x) { return x.replace(/[^A-Za-zÀ-ÿ]/g, ""); }
-    function ehNome(x) { var n = limpo(x); return /^[A-ZÀ-Ý][a-zà-ÿ]{2,}$/.test(n) && !NAO_PESSOA.test(norm(n)) && !TITULO.test(norm(n)) && !livre.infinitivo(modelo, n); }
+    function ehNome(x, k) {
+      var n = limpo(x), curto = !(typeof globalThis !== "undefined" && globalThis.__desligarFala || {})[12] && k > 0 && /^[A-ZÀ-Ý][a-zà-ÿ]$/.test(n) && /^(seu|dona|tia|tio|vo|vovo)$/.test(norm(limpo(w[k - 1] || "")));
+      return (curto || /^[A-ZÀ-Ý][a-zà-ÿ]{2,}$/.test(n)) && !NAO_PESSOA.test(norm(n)) && !TITULO.test(norm(n)) && !livre.infinitivo(modelo, n);
+    }
     function inicioOracao(k) {      // a palavra k começa uma oração?
       if (k === 0) return true;
       var ant = w[k - 1];
       if (ant === "¶" || /[.!?;:,]$/.test(ant)) return true;
+      if (!(typeof globalThis !== "undefined" && globalThis.__desligarFala || {})[11] && /^(e|porque|que|quando|enquanto|mas)$/.test(norm(limpo(ant)))) return true;      // "pedi e o Ivo experimenta"
       return ABRE_ORACAO.test(norm(limpo(ant))) && (k < 2 || /[.!?;:,]$/.test(w[k - 2]) || ABRE_ORACAO.test(norm(limpo(w[k - 2]))) || k === 1);
     }
     function verboEm(k) {
@@ -532,7 +536,7 @@
       return x && /^[a-zà-ÿ]/.test(x) && !DEPOIS_NAO_VERBO.test(x) && !!livre.infinitivo(modelo, x);
     }
     for (var i = 0; i < w.length; i++) {
-      if (!ehNome(w[i])) continue;
+      if (!ehNome(w[i], i)) continue;
       var nome = limpo(w[i]);
       cont[nome] = (cont[nome] || 0) + 1;
       // o que vem antes do nome: título ("seu", "dona") e artigo
@@ -544,7 +548,7 @@
       if (!inicioOracao(k0)) continue;
       var k = i + 1;
       // "A e B fazem": pula o "e (o/a) B"
-      if (/^e$/i.test(w[k] || "")) { var k2 = k + 1; if (/^(o|a)$/i.test(w[k2] || "")) k2++; if (w[k2] && ehNome(w[k2])) k = k2 + 1; }
+      if (/^e$/i.test(w[k] || "")) { var k2 = k + 1; if (/^(o|a)$/i.test(w[k2] || "")) k2++; if (w[k2] && ehNome(w[k2], k2)) k = k2 + 1; }
       if (verboEm(k)) suj[nome] = (suj[nome] || 0) + 1;
     }
     return Object.keys(suj).filter(function (n) { return suj[n] >= 2 || (suj[n] >= 1 && cont[n] >= 2); })
@@ -737,6 +741,13 @@
     });
     // (festa, 29/11) "Primeiro, é importante definir a data", "precisa quantificar a comida": no COMEÇO da frase (ou logo
     // depois de um conector), o modal impessoal sai e o verbo fica conjugado. Só aí: no meio da frase isso piorou outras provas.
+    // (GPT, 29/11) "experimenta os dois pés, quer dizer, os dois tênis": a correção substitui as últimas palavras antes dela
+    // (tantas quantas tem a correção, até 5); "quer dizer"/"ou melhor"/"digo" só — "aliás" fica (ela usa aliás somando coisa).
+    if (!DESL[13]) t = t.replace(/([^,.;!?]+),\s*(?:quer dizer|ou melhor|digo),\s*([^,.;!?]+)/gi, function (m0, antes, corr) {
+      var c = corr.trim().split(/\s+/), a = antes.split(/(\s+)/), n = Math.min(c.length, 5), tira = 0;
+      for (var i = a.length - 1; i >= 0 && tira < n; i--) { if (/\S/.test(a[i])) tira++; a.splice(i, 1); }
+      return a.join("").replace(/\s*$/, " ") + corr.trim();
+    });
     if (!DESL[9]) t = t.replace(/(^|[.!?;]\s+)((?:(?:primeiro|depois|aí|ai|então|entao|além disso|por último|e)[,]?\s+)?(?:(?:você|a gente|eu|nós)\s+)?)(?:é importante|é preciso|é necessário|precisa|preciso|precisamos|tem que|temos que|tenho que)\s+([a-zà-ÿ]+r)(?![A-Za-zÀ-ÿ])/gi, function (m0, p1, p2, v) {
       return ehInf(v) ? p1 + p2 + presente3(v) : m0;
     });
@@ -875,6 +886,21 @@
     }
     lido.setores.forEach(function (s) { leitor.registrar(s); });
     leitor.avisos.push("Li o texto como texto livre (classificador treinado, sem IA). Confira os quadros, as raias e as respostas das decisões.");
+    /* (GPT, 29/11) "Se couber nos oitenta, eu autorizo… Se passar, eu recuso…": duas condições seguidas, cada uma só com o
+       ramo "Sim", são a mesma decisão — a segunda é o "Não" da primeira. Junta quando a 1ª não tem ramo "Não" com passos. */
+    // só em fala ("eu", "a gente", "você", "né", "tá"): em texto escrito "Se A, faz X. Se B, faz Y." costuma ser duas decisões
+    var falado = /(?:^|[^A-Za-zÀ-ÿ])(?:eu|a gente|você|né|tá)(?![A-Za-zÀ-ÿ])/i.test(texto);
+    if (falado && !(typeof globalThis !== "undefined" && globalThis.__desligarFala || {})[14]) (function juntar(l) {
+      function sim(d) { var r = (d.ramos || []).filter(function (x) { return x.passos && x.passos.length; }); return r.length === 1 && /^sim$/i.test(r[0].rotulo) ? r[0] : null; }
+      for (var i = 0; i + 1 < l.length; i++) {
+        var a = l[i], b = l[i + 1];
+        if (a.k !== "decisao" || b.k !== "decisao") continue;
+        var sa = sim(a), sb = sim(b);
+        if (!sa || !sb) continue;
+        a.ramos = [sa, { rotulo: "Não", passos: sb.passos }];
+        l.splice(i + 1, 1);
+      }
+    })(lido.itens);
     return { titulo: lido.titulo || limpo.titulo, inicio: lido.inicio || "", itens: lido.itens };
   }
 
