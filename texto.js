@@ -508,30 +508,165 @@
      frase como sujeito, que o dicionário de verbos não reconhece e que aparece pelo menos duas vezes. Viram raias. */
   var NAO_PESSOA = /^(depois|entao|primeiro|segundo|por|apos|logo|em|na|no|nas|nos|se|caso|quando|ela|ele|elas|eles|eu|nos|voce|voces|o|a|os|as|um|uma|este|esta|esse|essa|isso|isto|aqui|la|ai|ja|tambem|mas|e|ou|com|sem|para|pra|de|do|da|ao|aos|sim|nao|fim|inicio|senao|todo|toda|cada|outro|outra|ainda|enfim|finalmente|agora|hoje|amanha|ontem|sempre|nunca|feito|pronto|ok|qdo|qd|qto|sera|serao|seja|sejam|sao|foi|era|deve|devera|deverao|cabe|compete|ha|havera|obs)$/;
   var DEPOIS_NAO_VERBO = /^(o|a|os|as|um|uma|à|ao|aos|às|de|da|do|das|dos|para|pra|com|em|no|na|nos|nas|por|pelo|pela|se|lá|la|que|,|:|\.)$/i;
+  /* Quem é pessoa: nome próprio (com ou sem "o/a", "seu/dona", "tia/vó") no começo de uma oração e logo antes de um
+     verbo — "Rebeca desliga", "a Marta acorda", "aí o seu Armando pega", "Rebeca e Jorge tomam". Conta como pessoa quem
+     aparece assim 2 vezes, ou 1 vez e é citado de novo em outro ponto ("chama o Lucas"). Devolve [{v: nome no texto,
+     c: nome da raia}]. */
+  var TITULO = /^(seu|dona|tia|tio|vo|vovo|doutor|doutora|dr|dra|professor|professora)$/;
+  var ABRE_ORACAO = /^(e|ai|dai|entao|depois|quando|que|mas|enquanto|logo|primeiro|segundo|terceiro|por|ultimo|ja|tambem|bom|ta|so)$/;
+  var ENTRE_SUJ_VERBO = /^(me|se|lhe|te|nos|ja|tambem|nao|so|entao|ai|logo|sempre|ainda)$/;
   function pessoas(texto, livre, modelo) {
-    var cont = {}, suj = {};
-    String(texto).split(/\n|(?<=[.!?;])\s+/).forEach(function (fr) {
-      var w = fr.trim().split(/\s+/).filter(Boolean);
-      w.forEach(function (x, i) {
-        var nome = x.replace(/[^A-Za-zÀ-ÿ]/g, "");
-        if (!/^[A-ZÀ-Ý][a-zà-ÿ]{2,}$/.test(nome) || NAO_PESSOA.test(norm(nome))) return;
-        if (livre.infinitivo(modelo, nome)) return;
-        cont[nome] = (cont[nome] || 0) + 1;
-        // sujeito: no começo da frase (ou "A e B" no começo) e seguido de palavra que não é artigo nem preposição
-        // sujeito: no começo da frase ("A e B" também) e logo antes de um verbo: "Rebeca desliga", "Rebeca e Jorge tomam"
-        var ini = i === 0 || (i === 2 && /^e$/i.test(w[1]) && /^[A-ZÀ-Ý]/.test(w[0]));
-        var k = i + 1;
-        if (/^e$/i.test(w[k] || "") && /^[A-ZÀ-Ý]/.test(w[k + 1] || "")) k += 2;
-        var prox = (w[k] || "").replace(/[,.;:]$/, "");
-        if (ini && prox && /^[a-zà-ÿ]/.test(prox) && !DEPOIS_NAO_VERBO.test(prox) && livre.infinitivo(modelo, prox)) suj[nome] = (suj[nome] || 0) + 1;
-      });
+    // a quebra de linha conta como fim de frase ("¶")
+    var w = String(texto).replace(/\s*\n\s*/g, " ¶ ").split(/\s+/).filter(Boolean), cont = {}, suj = {}, raia = {};
+    function limpo(x) { return x.replace(/[^A-Za-zÀ-ÿ]/g, ""); }
+    function ehNome(x) { var n = limpo(x); return /^[A-ZÀ-Ý][a-zà-ÿ]{2,}$/.test(n) && !NAO_PESSOA.test(norm(n)) && !TITULO.test(norm(n)) && !livre.infinitivo(modelo, n); }
+    function inicioOracao(k) {      // a palavra k começa uma oração?
+      if (k === 0) return true;
+      var ant = w[k - 1];
+      if (ant === "¶" || /[.!?;:,]$/.test(ant)) return true;
+      return ABRE_ORACAO.test(norm(limpo(ant))) && (k < 2 || /[.!?;:,]$/.test(w[k - 2]) || ABRE_ORACAO.test(norm(limpo(w[k - 2]))) || k === 1);
+    }
+    function verboEm(k) {
+      while (w[k] && ENTRE_SUJ_VERBO.test(norm(limpo(w[k])))) k++;
+      var x = (w[k] || "").replace(/[,.;:!?]+$/, "");
+      return x && /^[a-zà-ÿ]/.test(x) && !DEPOIS_NAO_VERBO.test(x) && !!livre.infinitivo(modelo, x);
+    }
+    for (var i = 0; i < w.length; i++) {
+      if (!ehNome(w[i])) continue;
+      var nome = limpo(w[i]);
+      cont[nome] = (cont[nome] || 0) + 1;
+      // o que vem antes do nome: título ("seu", "dona") e artigo
+      var k0 = i, tit = "";
+      if (k0 > 0 && TITULO.test(norm(limpo(w[k0 - 1]))) && !/[.,;:!?]$/.test(w[k0 - 1])) { tit = limpo(w[k0 - 1]); k0--; }
+      if (k0 > 0 && /^(o|a)$/i.test(limpo(w[k0 - 1])) && !/[.,;:!?]$/.test(w[k0 - 1])) k0--;
+      if (tit) raia[nome] = tit.charAt(0).toUpperCase() + tit.slice(1).toLowerCase() + " " + nome;
+      if (/[.,;:!?]$/.test(w[i])) continue;
+      if (!inicioOracao(k0)) continue;
+      var k = i + 1;
+      // "A e B fazem": pula o "e (o/a) B"
+      if (/^e$/i.test(w[k] || "")) { var k2 = k + 1; if (/^(o|a)$/i.test(w[k2] || "")) k2++; if (w[k2] && ehNome(w[k2])) k = k2 + 1; }
+      if (verboEm(k)) suj[nome] = (suj[nome] || 0) + 1;
+    }
+    return Object.keys(suj).filter(function (n) { return suj[n] >= 2 || (suj[n] >= 1 && cont[n] >= 2); })
+      .map(function (n) { return { v: n, c: raia[n] || n }; });
+  }
+
+  /* Fala transcrita: tira o que é só conversa antes de ler — a abertura ("Bom, vou descrever como funciona o pedido de
+     material."), as frases soltas ("Feito.", "Pronto.", "Acho que é isso.") e o fecho grudado na última frase. A abertura,
+     quando diz o assunto, vira o título. */
+  var RE_ABERTURA = /^(?:(?:bom|então|entao|tá|ta|ok|olha|oi|gente|pessoal|tudo bem)[,.!]?\s+)*(?:eu\s+)?(?:vou|vamos|deixa eu|deixe-me|deixa eu te|quero|preciso|a gente vai|agora vou|eu vou)\s+(?:te\s+|lhe\s+|vos\s+)?(?:descrever|contar|explicar|ditar|falar|gravar|mostrar|passar|relatar|detalhar)\b\s*(?:aqui\s+|pra você\s+|pro celular\s+)?(.*)$/i;
+  var RE_ASSIM = /^(?:(?:bom|então|entao|tá|ta|ok)[,.]?\s+)*(.{3,90}?)\s*,?\s+(?:funciona|é|fica|foi|acontece|se faz)\s+(?:mais ou menos\s+)?assim\s*[.:!]?$/i;
+  var RE_SOLTA = /^(?:e\s+)?(?:feito|pronto|beleza|tá|ta|ok|é isso|é isso aí|e é isso|acho que é isso|é só isso|só isso|terminou|acabou|fim|termina aí|é isso, termina aí|pronto, é isso|tá, é isso|beleza, é isso|é isso, boa noite|ponto|ponto final|vírgula)[.!,]?$/i;
+  var RE_FECHO = /,?\s*(?:e\s+)?(?:(?:acho que|então|pronto|tá|beleza)[,]?\s+)?(?:é isso|é só isso)(?:\s+aí)?(?:,\s*(?:termina|acaba)\s+aí)?\s*[.!]?$/i;
+  /* Transcrição sem pontuação ("a vera avisa o rogério e o rogério liga pro bento e aí o bento vem olhar e daí se for…"):
+     põe ponto antes dos conectores de fala, para cada ação ficar numa frase. Só age quando quase não há ponto no texto. */
+  var RE_CONECTOR_FALA = /\s+(e aí|e daí|e então|e depois|aí depois|daí|aí|então|depois disso)\s+(?=\S)/gi;
+  function pontuar(texto) {
+    var t = String(texto), pal = t.split(/\s+/).length, pontos = (t.match(/[.!?;]/g) || []).length;
+    if (pal < 25 || pal / (pontos + 1) < 22 || t.split("\n").filter(function (l) { return l.trim(); }).length > 3) return t;
+    t = t.replace(RE_CONECTOR_FALA, ". ");
+    // "… e o rogério liga …" / "… e a atendente pesa …": outra pessoa fazendo outra coisa
+    t = t.replace(/\s+e\s+(?=(?:o|a|os|as|ele|ela|eles|elas|eu|a gente)\s)/gi, ". ");
+    t = t.replace(/(^|[.!?]\s+)([a-zà-ÿ])/g, function (m0, p1, l) { return p1 + l.toUpperCase(); });
+    return t;
+  }
+  /* Fala reportada que é só conversa: "Ela fala, mãe, eu vou verificar.", "Ele diz, claro, já te trago." — some. Já
+     "ela me responde…" e "ele pergunta se…" ficam (costumam ser passos). */
+  var RE_FALA_SOLTA = /^(?:(?:e|aí|ai|daí|dai|então|entao)\s+)?(?:(?:o|a)\s+)?(?:[\wÀ-ÿ]+\s+){0,3}?(?:me\s+|lhe\s+|te\s+)?(?:fala|falou|falo|diz|disse|digo)\s*[,:]/i;
+  /* "…se despede deles na porta", "a Bia se veste sozinha": "se" de verbo reflexivo, não de condição. Vira "despede-se",
+     sem o "se" ("despede deles", "veste sozinha") antes de ler, para não nascer uma decisão. Só com verbos que quase sempre são reflexivos nesse uso. */
+  var REFLEXIVOS = { despedir: 1, vestir: 1, sentar: 1, levantar: 1, apresentar: 1, deitar: 1, acomodar: 1, arrumar: 1, trocar: 1,
+    dirigir: 1, encaminhar: 1, identificar: 1, retirar: 1, ajoelhar: 1, enxugar: 1, pentear: 1, maquiar: 1, barbear: 1, despir: 1,
+    lembrar: 1, esquecer: 1, preocupar: 1, acalmar: 1, deslocar: 1, ausentar: 1, posicionar: 1, recolher: 1, juntar: 1, reunir: 1,
+    alimentar: 1, hidratar: 1, aquecer: 1, alongar: 1, banhar: 1, refrescar: 1, informar: 1, inscrever: 1, cadastrar: 1, matricular: 1 };
+  function semSeReflexivo(texto, livre, modelo) {
+    return String(texto).replace(/(^|[\s,;])(se|Se)\s+([a-zà-ÿ]+)\b/g, function (m0, antes, se, v) {
+      if (/r$/.test(v) || !/(a|e|am|em)$/.test(v)) return m0;      // "se tiver", "se for": condição
+      var r = v.replace(/(am|em|a|e)$/, ""), inf = livre.infinitivo(modelo, v);
+      if (!(inf && REFLEXIVOS[inf]) && !REFLEXIVOS[r + "ar"] && !REFLEXIVOS[r + "er"] && !REFLEXIVOS[r + "ir"]) return m0;
+      // tira o "se": "despede deles na porta" (o leitor não conhece a forma "despede-se")
+      return antes + (se === "Se" ? v.charAt(0).toUpperCase() + v.slice(1) : v);
     });
-    return Object.keys(suj).filter(function (n) { return suj[n] >= 2; });
+  }
+  /* Siglas que a transcrição escreve em minúscula ou pelo som ("a ubs", "a gêof", "lança no sei", "o pec"). */
+  var SIGLAS = [[/\b(ubs|ubss)\b/g, function (m) { return m.toUpperCase(); }], [/\b(diraps|dir apps|dirapis)\b/g, "DIRAPS"],
+    [/\b(geof|gêof|gêop|geop|gê-o-efe)\b/g, "GEOF"], [/\bgapaps\b/g, "GAPAPS"], [/\b(pec|peque)\b(?!\w)/g, "PEC"],
+    [/\b(no|o|pelo|do|ao|pro|via)\s+sei\b/g, "$1 SEI"], [/\b(do|o|no|pelo|cartão do)\s+sus\b/g, "$1 SUS"],
+    [/\b(é[- ]sus|e-sus|esus)\b/g, "e-SUS"], [/\bcaps\b/g, "CAPS"], [/\bneps\b/g, "NEPS"], [/\bsamu\b/g, "SAMU"],
+    [/\b(a|na|da|pra|para a)\s+upa\b/g, "$1 UPA"], [/\b(almocharifado|almoxerifado|almoxarifadu)\b/gi, "almoxarifado"]];
+  function siglas(t) { SIGLAS.forEach(function (r) { t = t.replace(r[0], r[1]); }); return t; }
+  function semConversa(texto, livre, modelo) {
+    texto = siglas(pontuar(texto));
+    if (livre && modelo) texto = semSeReflexivo(texto, livre, modelo);
+    var titulo = "", mudou = false;
+    var linhas = String(texto).split("\n").map(function (lin, nl) {
+      var frases = lin.split(/(?<=[.!?])\s+/);
+      var fora = frases.filter(function (f, i) {
+        var t = f.trim(), m;
+        if (!t) return true;
+        if (RE_SOLTA.test(t)) { mudou = true; return false; }
+        if (RE_FALA_SOLTA.test(t)) { mudou = true; return false; }
+        if (nl === 0 && i <= 1 && (m = RE_ABERTURA.exec(t))) {
+          mudou = true;
+          if (!titulo) titulo = assunto(m[1]);
+          return false;
+        }
+        if (nl === 0 && i <= 2 && (m = RE_ASSIM.exec(t)) && m[1].split(/\s+/).length <= 12) {
+          mudou = true;
+          if (!titulo) titulo = assunto(m[1]);
+          return false;
+        }
+        return true;
+      });
+      if (fora.length) { var u = fora.length - 1, sem = fora[u].replace(RE_FECHO, "."); if (sem !== fora[u] && sem.replace(/[.\s]/g, "")) { fora[u] = sem.replace(/\s*\.\.$/, "."); mudou = true; } }
+      return fora.join(" ");
+    });
+    return { texto: mudou ? linhas.join("\n") : texto, titulo: titulo };
+  }
+  /* "Eu pergunto para a Rebeca se ela tem roupas. Ela avalia o guarda-roupa. Ela separa…": o "Ela"/"Ele" que abre a
+     oração antes de um verbo passa a ser o último nome de pessoa citado, para o passo cair na raia certa. Só troca quando
+     há um nome de pessoa antes; com "eu" e sem nome, nada muda. */
+  function trocarPronomes(texto, livre, modelo) {
+    var ultimo = "", trocou = false;
+    var partes = String(texto).split(/(\s+)/);
+    for (var i = 0; i < partes.length; i += 2) {
+      var x = partes[i], n = x.replace(/[^A-Za-zÀ-ÿ]/g, "");
+      if (!n) continue;
+      if (/^[A-ZÀ-Ý][a-zà-ÿ]{2,}$/.test(n) && !NAO_PESSOA.test(norm(n)) && !TITULO.test(norm(n)) && !livre.infinitivo(modelo, n) && i > 0) {
+        // nome no meio da frase (não a primeira palavra, que pode ser só maiúscula de começo)
+        var ant = partes[i - 2] || "";
+        if (!/[.!?]$/.test(ant) && !/\n/.test(partes[i - 1] || "")) ultimo = n;
+        else if (/^(seu|dona|tia|tio)$/i.test(ant.replace(/[^A-Za-zÀ-ÿ]/g, ""))) ultimo = n;
+      }
+      if (!ultimo || !/^(ela|ele)$/i.test(n)) continue;
+      var antes = partes[i - 2] || "", inicio = i === 0 || /[.!?;:,]$/.test(antes) || /\n/.test(partes[i - 1] || "") || /^(e|aí|ai|daí|dai|então|depois)$/i.test(antes);
+      if (!inicio) continue;
+      var k = i + 2;
+      while (partes[k] && /^(me|se|lhe|te|nos|já|também|não|só)$/i.test(partes[k])) k += 2;
+      var v = (partes[k] || "").replace(/[,.;:!?]+$/, "");
+      if (!v || !/^[a-zà-ÿ]/.test(v) || DEPOIS_NAO_VERBO.test(v) || !livre.infinitivo(modelo, v)) continue;
+      partes[i] = x.replace(/^(ela|ele)/i, ultimo); trocou = true;
+    }
+    return trocou ? partes.join("") : texto;
+  }
+  function assunto(s) {
+    s = String(s || "").replace(/[.:!,\s]+$/, "")
+      .replace(/^(?:como\s+(?:é|funciona|foi|fica|faz|se faz|eu faço|a gente faz)\s+|o\s+passo\s+a\s+passo\s+(?:d[oa]s?\s+|pra\s+|para\s+)?|o\s+caminho\s+d[oa]\s+|a\s+rotina\s+d[oa]\s+)/i, "")
+      .replace(/\s+(?:funciona|é|fica)\s+assim$/i, "").replace(/\s*,?\s*(?:pra|para)\s+(?:você|vocês|quem)\b.*$/i, "");
+    if (!s || s.split(/\s+/).length > 10) return "";
+    return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
   function lerLivre(texto, leitor, treino, livre, modelo, extraOpc) {
+    var limpo = semConversa(texto, livre, modelo); texto = trocarPronomes(limpo.texto, livre, modelo);
     var extras = [], gente = pessoas(texto, livre, modelo);
-    gente.forEach(function (n) { extras.push({ v: n, c: n }); });
+    gente.forEach(function (n) { extras.push({ v: n.v, c: n.c }); });
+    // quem narra também é raia quando age ao lado de outras pessoas ("eu peço…", "eu levo…")
+    if (gente.length) {
+      var euFaz = (texto.match(/(?:^|[\s.,;!?])eu\s+(?:me\s+|já\s+|não\s+|só\s+|também\s+)?[a-zà-ÿ]+/gi) || []).filter(function (m) { return livre.infinitivo(modelo, m.trim().split(/\s+/).pop()); }).length;
+      if (euFaz >= 2) extras.push({ v: "eu", c: "Eu" });
+    }
+    gente = gente.map(function (n) { return n.v; });
     (leitor.treino.setores || []).forEach(function (s) {
       var c = (s.nome || s.sigla).trim();
       if (s.sigla) extras.push({ v: s.sigla, c: c, sig: true });
@@ -563,7 +698,7 @@
     }
     lido.setores.forEach(function (s) { leitor.registrar(s); });
     leitor.avisos.push("Li o texto como texto livre (classificador treinado, sem IA). Confira os quadros, as raias e as respostas das decisões.");
-    return { titulo: lido.titulo, inicio: lido.inicio || "", itens: lido.itens };
+    return { titulo: lido.titulo || limpo.titulo, inicio: lido.inicio || "", itens: lido.itens };
   }
 
   function gerar(texto, treino, opc) {
@@ -598,7 +733,7 @@
     if (!lido.itens.length) return { xml: null, avisos: ["Não encontrei nenhum passo no texto."], passos: 0 };
     var g = posicionar(montar(lido, leitor));
     return {
-      xml: xml(g), avisos: leitor.avisos, passos: g.nos.length, setores: g.setores, leitura: tab ? "tabela" : leitor.avisos.some(function (a) { return /texto livre/.test(a); }) ? "treinada" : "simples",
+      xml: xml(g), _lido: lido, avisos: leitor.avisos, passos: g.nos.length, setores: g.setores, leitura: tab ? "tabela" : leitor.avisos.some(function (a) { return /texto livre/.test(a); }) ? "treinada" : "simples",
       resumo: [[g.nos.filter(function (n) { return n.k === "tarefa"; }).length, "tarefa", "tarefas"],
         [g.nos.filter(function (n) { return n.k === "decisao"; }).length, "decisão", "decisões"],
         [g.setores.length, "raia", "raias"]].filter(function (x) { return x[0]; })
