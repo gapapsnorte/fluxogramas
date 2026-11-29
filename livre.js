@@ -1344,7 +1344,9 @@
     function cadaItem(l, fn) { l.forEach(function (it) { fn(it); (it.ramos || []).forEach(function (r) { cadaItem(r.passos || [], fn); }); }); }
     if (narrUsado) {
       var outros = porU.some(function (pu) { return pu.setor && pu.setor !== NARR && pu.f && pu.f.some(function (t) { return /^(sujeito|agente|compete|doispontos|retomada|global=rotulo|global=vocativo|global=cabecalho)$/.test(t); }); });
-      var nomeNarr = outros ? (narrPl ? "Nós" : "Eu") : null;
+      // opc.narrador: nome que texto.js já deu a quem narra ("Eu" das falas com "eu", "Mãe" quando a entrevista a chama
+      // assim); sem ele, "eu faço" e "colocamos" viravam duas raias ("Eu" e "Nós") para a mesma pessoa
+      var nomeNarr = outros ? (opc.narrador || (narrPl ? "Nós" : "Eu")) : null;
       setores = [];
       cadaItem(itens, function (it) {
         if (!("setor" in it)) return;

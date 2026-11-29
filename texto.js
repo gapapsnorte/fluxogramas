@@ -561,9 +561,13 @@
   /* Transcrição sem pontuação ("a vera avisa o rogério e o rogério liga pro bento e aí o bento vem olhar e daí se for…"):
      põe ponto antes dos conectores de fala, para cada ação ficar numa frase. Só age quando quase não há ponto no texto. */
   var RE_CONECTOR_FALA = /\s+(e aí|e daí|e então|e depois|aí depois|daí|aí|então|depois disso)\s+(?=\S)/gi;
-  function pontuar(texto) {
-    var t = String(texto), pal = t.split(/\s+/).length, pontos = (t.match(/[.!?;]/g) || []).length;
-    if (pal < 25 || pal / (pontos + 1) < 22 || t.split("\n").filter(function (l) { return l.trim(); }).length > 3) return t;
+  function corrida(t) {
+    t = String(t); var pal = t.split(/\s+/).length, pontos = (t.match(/[.!?;]/g) || []).length;
+    return !(pal < 25 || pal / (pontos + 1) < 22 || t.split("\n").filter(function (l) { return l.trim(); }).length > 3);
+  }
+  function pontuar(texto, ja) {
+    var t = String(texto);
+    if (!(ja || corrida(t))) return t;
     t = t.replace(RE_CONECTOR_FALA, ". ");
     // "… e o rogério liga …" / "… e a atendente pesa …": outra pessoa fazendo outra coisa
     t = t.replace(/\s+e\s+(?=(?:o|a|os|as|ele|ela|eles|elas|eu|a gente)\s)/gi, ". ");
@@ -595,8 +599,132 @@
     [/\b(é[- ]sus|e-sus|esus)\b/g, "e-SUS"], [/\bcaps\b/g, "CAPS"], [/\bneps\b/g, "NEPS"], [/\bsamu\b/g, "SAMU"],
     [/\b(a|na|da|pra|para a)\s+upa\b/g, "$1 UPA"], [/\b(almocharifado|almoxerifado|almoxarifadu)\b/gi, "almoxarifado"]];
   function siglas(t) { SIGLAS.forEach(function (r) { t = t.replace(r[0], r[1]); }); return t; }
-  function semConversa(texto, livre, modelo) {
-    texto = siglas(pontuar(texto));
+  /* Entrevista gravada: a 1ª frase é a pergunta de quem grava ("Então conta pra mim mãe como é que funciona da hora que a
+     senhora decide que vai fazer um almoço de domingo…"). Não é passo: sai do texto, dá o título ("Almoço de domingo") e,
+     quando chama quem responde ("mãe", "seu Zé", "Ana"), dá o nome da raia de quem narra. */
+  var PARENTES = "pai|mãe|mae|tio|tia|avó|avô|vó|vô|vovó|vovô|vovo|filho|filha|marido|esposa|irmão|irmã|vizinho|vizinha|sogra|sogro|cunhado|cunhada|madrinha|padrinho|chefe|patroa|patrão|esposo";
+  var RE_PARENTE = new RegExp("^(" + PARENTES + ")$", "i");
+  // o pedido abre a fala (até 3 palavras antes) e é dirigido a alguém: "conta pra mim", "me explica", "explica aí"
+  var RE_PEDE_RELATO = /^(?:[A-Za-zÀ-ÿ]+[,]?\s+){0,3}?(?:(?:me|nos)\s+(?:conta|conte|explica|explique|descreve|descreva|diz|diga|fala|fale)|(?:conta|conte|explica|explique|descreve|descreva|fala|fale|diz|diga)\s+(?:(?:pra|para)\s+(?:mim|gente|nós|a gente)|aqui|aí|ai)(?![A-Za-zÀ-ÿ]))/i;
+  var RE_VOCE = /(?:^|\s)(?:você|voce|cê|a senhora|o senhor|vocês)(?![A-Za-zÀ-ÿ])/i;
+  function entrevista(texto) {
+    var t = String(texto).replace(/^\s+/, ""), m = /^([^.?!\n]{8,400}[.?!])(\s+|$)/.exec(t);
+    if (!m) return null;
+    var f = m[1], resto = t.slice(m[0].length);
+    if (resto.split(/\s+/).filter(Boolean).length < 15) return null;
+    if (!(RE_PEDE_RELATO.test(f) && /(?:^|\s)(?:como|o que|qual|quando)\s/i.test(f)) && !(/\?$/.test(f) && RE_VOCE.test(f) && /(?:^|\s)(?:como|o que)\s/i.test(f))) return null;
+    var narrador = "", v = /\b(?:pra|para)\s+mim,?\s+(?:a\s+|o\s+|dona\s+|seu\s+)?([A-Za-zÀ-ÿ]+)(?![A-Za-zÀ-ÿ])/i.exec(f) || /^(?:(?:então|entao|bom|e|aí|ai)[,]?\s+)*([A-Za-zÀ-ÿ]+),\s/i.exec(f);
+    if (v) {
+      var w = v[1], n = norm(w);
+      if (RE_PARENTE.test(n)) narrador = cap(n === "mae" ? "mãe" : w.toLowerCase());
+      else if (/^[A-ZÀ-Ý][a-zà-ÿ]{2,}$/.test(w) && !NAO_PESSOA.test(n) && !/^(como|conta|explica)$/.test(n)) narrador = w;
+    }
+    var titulo = "", a = /\b(?:fazer|faz|preparar|prepara|organizar|organiza|montar|monta|arrumar|arruma)\s+(?:um|uma|o|a|os|as)\s+(.{3,40}?)(?=\s+(?:até|desde|quando|e|pra|para)(?![A-Za-zÀ-ÿ])|[.?!,]|$)/i.exec(f);
+    if (a) titulo = cap(a[1].trim());
+    else { var c = /\bcomo\s+(?:é\s+que\s+)?(?:funciona|é|se faz|você faz|a senhora faz)\s+(?:o|a|os|as)\s+(.{3,40}?)(?=[.?!,]|\s+(?:da|desde|até)\s|$)/i.exec(f); if (c) titulo = cap(c[1].trim()); }
+    return { texto: t.slice(m[0].length), titulo: titulo, narrador: narrador };
+  }
+  /* "peço pro seu pai bater", "vou pedir pra Rebeca trazer o bolo": quem faz é a pessoa a quem se pede. Vira "Pai bater…"
+     (frase nova), para o passo cair na raia dela. Se logo depois a fala já diz que a pessoa fez ("Peço pra ela trazer. Ela
+     traz."), o pedido fica como está — é passo de quem pede. Parentes com "seu/meu" viram nome ("Pai"). */
+  // só quem narra pedindo ("peço", "vou pedir"): "ela pede pro ACS fazer a busca" é um passo só, da enfermeira
+  var RE_PEDIDO = new RegExp("\\b(?:eu\\s+)?(?:vou\\s+(?:ter\\s+que\\s+)?|tenho\\s+que\\s+|a gente\\s+)?(?:peço|pedi|pedimos|pedir|pede)\\s+(?:pro|pra|para\\s+o|para\\s+a|para|ao|à)\\s+(?:(?:o|a)\\s+)?(?:(?:seu|sua|meu|minha|teu|tua|nosso|nossa)\\s+(" + PARENTES + ")|([A-ZÀ-Ý][a-zà-ÿ]{2,}))\\s+([a-zà-ÿ]+r)\\b", "gi");
+  // "bater" -> "bate", "trazer" -> "traz": o leitor treinado reconhece passo pelo verbo conjugado
+  var IRREG3 = { trazer: "traz", fazer: "faz", dizer: "diz", ir: "vai", ter: "tem", vir: "vem", ver: "vê", dar: "dá", "pôr": "põe", por: "põe", ler: "lê", ouvir: "ouve", pedir: "pede", medir: "mede", seguir: "segue", conseguir: "consegue", subir: "sobe", sair: "sai", cair: "cai", trair: "trai", querer: "quer", poder: "pode", saber: "sabe", caber: "cabe", buscar: "busca" };
+  function presente3(v) {
+    var n = v.toLowerCase();
+    if (IRREG3[n]) return IRREG3[n];
+    if (/air$/.test(n)) return n.replace(/ir$/, "i");
+    return n.replace(/ar$/, "a").replace(/er$/, "e").replace(/ir$/, "e");
+  }
+  function pedidos(texto, livre, modelo) {
+    return String(texto).replace(RE_PEDIDO, function (m0, par, nome, verbo, pos, todo) {
+      if (!livre.infinitivo(modelo, verbo)) return m0;
+      if (/^pede\s/i.test(m0.trim()) || (/^(?:eu\s+)?pedir\s/i.test(m0.trim()))) return m0;      // "ela pede…", "pedir pro…" sem quem
+      if (/(^|[\s.,;])(?:ela|ele|eles|elas|[A-ZÀ-Ý][a-zà-ÿ]+)\s+(?:vai|tem que)\s*$/.test(todo.slice(Math.max(0, pos - 30), pos) + (/^(?:vou|tenho)/i.test(m0) ? "" : ""))) return m0;
+      var quem = par ? cap(norm(par) === "mae" ? "mãe" : par.toLowerCase()) : nome;
+      if (nome && NAO_PESSOA.test(norm(nome))) return m0;
+      // a fala já conta, logo adiante, o que a pessoa fez: "Ela traz." / "…aí ela faz o bolo" / "aí o Tiago traz" / "Ele
+      // fala, pode deixar" — então o pedido é passo de quem pede e quem faz já tem os passos dele
+      var depois = todo.slice(pos + m0.length, pos + m0.length + 160), raizV = norm(verbo).slice(0, Math.max(3, verbo.length - 3));
+      if (new RegExp("(?:^|[\\s.,;!?])(?:ela|ele|" + reEsc(norm(quem)) + ")\\s+(?:me\\s+|ja\\s+|so\\s+|tambem\\s+)?" + reEsc(raizV)).test(norm(depois))) return m0;
+      var prox = /^[^.!?]*?[.!?,;]?\s*(?:(?:e|ai|dai|entao|depois)\s+)*(?:o\s+|a\s+)?(\S+)\s+(?:me\s+|ja\s+|so\s+)?(\S+)/.exec(norm(depois).replace(/^[^.!?,;]*/, ""));
+      if (prox && (prox[1] === norm(quem) || /^(ela|ele)$/.test(prox[1])) && livre.infinitivo(modelo, prox[2].replace(/[^a-z]/g, ""))) return m0;
+      // o pedido fica com quem pede; o que foi pedido vira passo de quem faz: "peço pro Pai. Pai bater…"
+      var pede = m0.slice(0, m0.length - verbo.length).replace(/\s+(?:(?:seu|sua|meu|minha|teu|tua|nosso|nossa)\s+)?\S+\s*$/i, "");
+      return pede + " " + quem + ". " + quem + " " + presente3(verbo);
+    });
+  }
+  /* Fala corrida sem ponto ("…com palpite da comida procuro na dispensa e procuro na geladeira o que tem…"): cada verbo
+     de quem narra (1ª pessoa do singular: "procuro", "pego", "cozinho") começa uma ação nova. Põe ponto antes dele (e
+     antes do "eu" que o acompanha). Só em trecho longo sem ponto, como o de pontuar(). */
+  var ANTES_NAO_QUEBRA = /^(eu|que|se|nao|não|me|te|lhe|ja|já|tambem|também|so|só|o|a|os|as|um|uma|de|do|da|dos|das|no|na|nos|nas|pro|pra|pro|ao|à|com|sem|em|por|pelo|pela|seu|sua|meu|minha|vou|vai|vamos|quando|onde|como|porque|mas|ou|isso|esse|essa|este|esta|mais|muito|bem|tá|ta|é|e|ser|estar|fica|ficar|pode|era|foi|sem|tipo|cada|todo|toda|aí|ai|daí|dai|então|entao|depois|logo)$/i;
+  function quebrarFala(texto, livre, modelo) {
+    var t = String(texto);
+    var w = t.split(/(\s+)/);
+    for (var i = 2; i < w.length; i += 2) {
+      var x = w[i], n = x.toLowerCase().replace(/[^a-zà-ÿ]/g, "");
+      if (!/(o|ço)$/.test(n) || n.length < 3 || /[.,;:!?]$/.test(w[i - 2])) continue;
+      var inf = livre.infinitivo(modelo, n);
+      if (!inf || norm(inf) === norm(n)) continue;
+      var ant = w[i - 2].toLowerCase().replace(/[^a-zà-ÿ]/g, ""), k = i;
+      if (ant === "eu") { k = i - 2; ant = (w[i - 4] || "").toLowerCase().replace(/[^a-zà-ÿ]/g, ""); if (/[.,;:!?]$/.test(w[i - 4] || "")) continue; }
+      var tiraE = false;
+      if (ant === "e") { k -= 2; tiraE = true; ant = (w[k - 2] || "").toLowerCase().replace(/[^a-zà-ÿ]/g, ""); if (/[.,;:!?]$/.test(w[k - 2] || "")) continue; }
+      else if (ANTES_NAO_QUEBRA.test(ant)) continue;
+      if (k < 2 || !ant) continue;
+      // pelo menos 3 palavras desde o último ponto ("No fim. Eu mando" não), e nada de separar a condição do que ela manda
+      // fazer ("se estiver mais de mil reais eu espero")
+      var desde = [], z = k - 2;
+      while (z >= 0 && desde.length < 12) { if (w[z]) { desde.push(w[z].toLowerCase().replace(/[^a-zà-ÿ]/g, "")); if (/[.!?;]$/.test(w[z - 2] || ".")) break; } z -= 2; }
+      if (desde.length < 3 || desde.some(function (p) { return /^(se|senao|senão|caso|quando|enquanto|porque|pra|para)$/.test(p); })) continue;
+      if (tiraE) { w[k] = ""; w[k + 1] = ""; }
+      w[k - 2] = w[k - 2].replace(/[,]?$/, ".");
+      var j = k; while (j < w.length && !w[j]) j += 2;
+      if (w[j]) w[j] = w[j].charAt(0).toUpperCase() + w[j].slice(1);
+    }
+    return w.join("").replace(/\s{2,}/g, " ");
+  }
+  /* "eu eu uso", "o o pedido": repetição de fala */
+  function semGaguejo(t) { return String(t).replace(/(?<![A-Za-zÀ-ÿ])(?:vou|vai|fui|foi)\s+e\s+(?=[a-zà-ÿ])/gi, "").replace(/(?<![A-Za-zÀ-ÿ])([A-Za-zÀ-ÿ]+)(\s+\1(?![A-Za-zÀ-ÿ]))+/g, function (m0, w) { return /^(que|tá|ta|né|não|nao)$/i.test(w) ? m0 : w; }); }
+  /* Pergunta que abre a gravação sem ser dirigida a ninguém: "Como é que eu faço a finalização do meu cabelo?",
+     "Como é o processo para eu pegar minha bicicleta?", "Como eu faço para escolher um local…?" — vira o título. */
+  var RE_PERGUNTA_ABERTURA = /^(?:(?:bom|então|entao|tá|ta|ok)[,.]?\s+)*(?:e\s+)?como\s+(?:é\s+que\s+)?(?:(?:eu|a gente|nós|se|você|vocês)\s+)?(?:faço|faz|fazemos|é|funciona|foi|fica|acontece)\s+(?:o\s+processo\s+|o\s+passo\s+a\s+passo\s+)?(?:(?:para|pra)\s+(?:eu\s+|a gente\s+|nós\s+)?)?(.{3,120}?)\s*\?$/i;
+  /* "eu preciso decidir", "eu quero andar", "você precisa esperar", "consigo dirigir", "tem que ir": o auxiliar sai e o
+     verbo principal fica conjugado ("decide", "anda", "espera"), que é como o leitor treinado reconhece um passo. */
+  var RE_AUXILIAR = /(?<![A-Za-zÀ-ÿ])(?:preciso|precisa|precisamos|precisam|quero|quer|queremos|querem|consigo|consegue|conseguimos|conseguem|tenho que|tem que|temos que|têm que|tenho de|tem de|posso|podemos|devo|deve|devemos|vou ter que|vai ter que|vamos ter que)\s+(?:agora\s+|então\s+|já\s+|só\s+|também\s+|sempre\s+)?([a-zà-ÿ]+(?:ar|er|ir|or|ôr|pôr))(?![A-Za-zÀ-ÿ])/gi;
+  function semAuxiliar(texto, livre, modelo) {
+    return String(texto).replace(RE_AUXILIAR, function (m0, v) {
+      var n = norm(v);
+      if (/^(ser|estar|ter|haver|ficar|parecer)$/.test(n)) return m0;      // "precisa estar molhado": não é passo
+      if (livre.infinitivo(modelo, v) !== n) return m0;
+      return presente3(v);
+    });
+  }
+  /* ", Jorge pegou uma parte" / "Eu fiz algumas perguntas, Jorge fez também": outra pessoa começando a agir no meio da
+     frase vira frase nova, para não grudar no passo anterior. Só para quem já foi reconhecido como pessoa. */
+  function quebrarAntesDePessoa(texto, gente, livre, modelo) {
+    gente.forEach(function (n) {
+      var re = new RegExp(",\\s+((?:o|a|seu|dona|tia|tio)\\s+)?(" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")\\s+([a-zà-ÿ]+)", "g");
+      texto = texto.replace(re, function (m0, art, nome, v) {
+        if (DEPOIS_NAO_VERBO.test(v) || !livre.infinitivo(modelo, v)) return m0;
+        return ". " + (art ? cap(art) : "") + nome + " " + v;
+      });
+    });
+    return texto;
+  }
+  function semConversa(texto, livre, modelo, ent) {
+    if (ent) texto = ent.texto;
+    texto = semGaguejo(texto);
+    if (livre && modelo) texto = pedidos(texto, livre, modelo);
+    var ehCorrida = corrida(texto);
+    texto = pontuar(texto, ehCorrida);
+    if (ehCorrida && livre && modelo) texto = quebrarFala(texto, livre, modelo);
+    texto = siglas(texto);
+    // semAuxiliar (auxiliar + infinitivo) foi testada em 29/11 e piorou rotina_real e prosa_longa_real: desligada
+    // if (livre && modelo) texto = semAuxiliar(texto, livre, modelo);
+    // sobras das quebras: "comprar.. Ele", "frango. Aí. Eu"
+    if (ehCorrida) texto = texto.replace(/\.(\s*\.)+/g, ".").replace(/([.!?])\s+(?:Aí|Ai|Daí|Dai|Então|Entao)\.\s+/g, "$1 ");
     if (livre && modelo) texto = semSeReflexivo(texto, livre, modelo);
     var titulo = "", mudou = false;
     var linhas = String(texto).split("\n").map(function (lin, nl) {
@@ -606,6 +734,11 @@
         if (!t) return true;
         if (RE_SOLTA.test(t)) { mudou = true; return false; }
         if (RE_FALA_SOLTA.test(t)) { mudou = true; return false; }
+        if (nl === 0 && i === 0 && (m = RE_PERGUNTA_ABERTURA.exec(t))) {
+          mudou = true;
+          if (!titulo) titulo = assunto(m[1]);
+          return false;
+        }
         if (nl === 0 && i <= 1 && (m = RE_ABERTURA.exec(t))) {
           mudou = true;
           if (!titulo) titulo = assunto(m[1]);
@@ -658,15 +791,20 @@
   }
 
   function lerLivre(texto, leitor, treino, livre, modelo, extraOpc) {
-    var limpo = semConversa(texto, livre, modelo); texto = trocarPronomes(limpo.texto, livre, modelo);
+    var ent = entrevista(texto), narrador = ent && ent.narrador || "";
+    var limpo = semConversa(texto, livre, modelo, ent); texto = trocarPronomes(limpo.texto, livre, modelo);
+    if (ent && ent.titulo) limpo.titulo = ent.titulo;
     var extras = [], gente = pessoas(texto, livre, modelo);
+    // quem a entrevista chamou ("mãe") é quem narra: não vira raia à parte
+    if (narrador) gente = gente.filter(function (n) { return norm(n.c) !== norm(narrador); });
     gente.forEach(function (n) { extras.push({ v: n.v, c: n.c }); });
     // quem narra também é raia quando age ao lado de outras pessoas ("eu peço…", "eu levo…")
     if (gente.length) {
       var euFaz = (texto.match(/(?:^|[\s.,;!?])eu\s+(?:me\s+|já\s+|não\s+|só\s+|também\s+)?[a-zà-ÿ]+/gi) || []).filter(function (m) { return livre.infinitivo(modelo, m.trim().split(/\s+/).pop()); }).length;
-      if (euFaz >= 2) extras.push({ v: "eu", c: "Eu" });
+      if (euFaz >= 2 || narrador) { extras.push({ v: "eu", c: narrador || "Eu" }); if (!narrador) narrador = "Eu"; }
     }
     gente = gente.map(function (n) { return n.v; });
+    texto = quebrarAntesDePessoa(texto, gente, livre, modelo);
     (leitor.treino.setores || []).forEach(function (s) {
       var c = (s.nome || s.sigla).trim();
       if (s.sigla) extras.push({ v: s.sigla, c: c, sig: true });
@@ -677,6 +815,7 @@
     var proprias = (leitor.treino.palavras || []).filter(function (x) { return !padrao[norm(x.p) + "|" + x.t]; });
     var o = {
       extras: extras.length ? extras : null,
+      narrador: narrador || null,
       palavras: proprias.length ? function (nome) { var l = new Leitor({ palavras: proprias, setores: [] }), t = l.tipoDe(nome); return t === "tarefa" ? null : t; } : null
     };
     if (extraOpc) for (var c in extraOpc) o[c] = extraOpc[c];      // só para os testes de diagnóstico
@@ -761,7 +900,8 @@
     "NPDOC: Receber e atestar a entrega"
   ].join("\n");
 
-  var api = { gerar: gerar, TIPOS: TIPOS, TREINO_PADRAO: TREINO_PADRAO, EXEMPLO: EXEMPLO, norm: norm, pessoas: pessoas };
+  var api = { gerar: gerar, TIPOS: TIPOS, TREINO_PADRAO: TREINO_PADRAO, EXEMPLO: EXEMPLO, norm: norm, pessoas: pessoas,
+    _limpeza: function (t, livre, modelo) { var e = entrevista(t); return { ent: e, limpo: semConversa(t, livre, modelo, e) }; } };      // só para diagnóstico
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   raiz.TextoBPMN = api;
 })(typeof window !== "undefined" ? window : globalThis);
