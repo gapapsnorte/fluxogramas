@@ -258,12 +258,33 @@
         if (!p.exato) leitor.avisos.push("Não achei o passo \"" + p.alvo + "\" para voltar; virou uma tarefa.");
         p = { k: "tarefa", nome: cap(p.bruto), setor: null, tipo: "tarefa" };
       }
+      if (p.k === "decisao" && p.ramos && p.ramos.length) return decisao(p, pontas);      // decisão dentro de ramo (29/11)
       if (p.k === "decisao") leitor.avisos.push("A decisão \"" + p.nome + "\" ficou sem respostas próprias: escreva as respostas (Sim:/Não:) em linhas logo abaixo dela.");
       var n = no(p.k === "decisao" ? "decisao" : "tarefa", p.nome, p.setor, { tipo: p.tipo, num: p.num });
       ligar(pontas, n);
       return [{ de: n }];
     }
 
+    /* decisão com os ramos; um ramo pode ter outra decisão dentro ("Não → os braços saem? Sim… Não…") */
+    function decisao(it, pontas) {
+      var g = no("decisao", it.nome, it.setor, { num: it.num });
+      ligar(pontas, g);
+      if (!it.ramos.length) {
+        leitor.avisos.push("A decisão \"" + it.nome + "\" ficou sem respostas: escreva Sim:/Não: nas linhas logo abaixo (outros rótulos pedem recuo).");
+        return [{ de: g }];
+      }
+      var saidas = [];
+      it.ramos.forEach(function (r) {
+        var pr = [{ de: g, rotulo: r.rotulo }];
+        r.passos.forEach(function (p) { pr = simples(p, pr); });
+        saidas = saidas.concat(pr);
+      });
+      if (it.ramos.length === 1) {
+        var unico = norm(it.ramos[0].rotulo);
+        saidas.push({ de: g, rotulo: unico === "sim" ? "Não" : unico === "nao" ? "Sim" : "" });
+      }
+      return saidas;
+    }
     var ini = no("inicio", lido.inicio), pontas = [{ de: ini }];
     lido.itens.forEach(function (it) {
       if (!pontas.length) {
@@ -272,26 +293,7 @@
         depoisDoFim = true;
         return;
       }
-      if (it.k === "decisao" && it.ramos) {
-        var g = no("decisao", it.nome, it.setor, { num: it.num });
-        ligar(pontas, g);
-        pontas = [];
-        if (!it.ramos.length) {
-          leitor.avisos.push("A decisão \"" + it.nome + "\" ficou sem respostas: escreva Sim:/Não: nas linhas logo abaixo (outros rótulos pedem recuo).");
-          pontas = [{ de: g }];
-          return;
-        }
-        it.ramos.forEach(function (r) {
-          var pr = [{ de: g, rotulo: r.rotulo }];
-          r.passos.forEach(function (p) { pr = simples(p, pr); });
-          pontas = pontas.concat(pr);
-        });
-        if (it.ramos.length === 1) {
-          var unico = norm(it.ramos[0].rotulo);
-          pontas.push({ de: g, rotulo: unico === "sim" ? "Não" : unico === "nao" ? "Sim" : "" });
-        }
-        return;
-      }
+      if (it.k === "decisao" && it.ramos) { pontas = decisao(it, pontas); return; }
       if (it.k === "paralelo") {
         if (!it.ramos.length) { leitor.avisos.push("\"Em paralelo:\" ficou sem itens: escreva cada caminho numa linha abaixo, começando com \"- \"."); return; }
         var abre = no("paralelo", ""), fecha;
@@ -770,6 +772,8 @@
     });
     // "Caso contrário a comissão descreve…" sem vírgula: põe a vírgula, para virar o ramo "Não" e não uma pergunta
     if (!DESL[15]) t = t.replace(/(^|[.!?;]\s+)(caso contrário|do contrário|senão)\s+(?=[a-zà-ÿ])/gi, "$1$2, ");
+    // "Nos dois casos o almoxarife guarda…", "De um jeito ou de outro, eu mando…": é a volta ao fluxo principal depois de uma decisão
+    if (!DESL[18]) t = t.replace(/(^|[.!?;]\s+)(?:e\s+)?(?:aí,?\s+)?(nos dois casos|em qualquer caso|em todo caso|de todo jeito|de qualquer jeito|de qualquer forma|seja como for|de um jeito ou de outro)\s*,?\s+/gi, "$1Depois, ");
     if (!DESL[9]) t = t.replace(/(^|[.!?;]\s+)((?:(?:primeiro|depois|aí|ai|então|entao|além disso|por último|e)[,]?\s+)?(?:(?:você|a gente|eu|nós)\s+)?)(?:é importante|é preciso|é necessário|precisa|preciso|precisamos|tem que|temos que|tenho que)\s+([a-zà-ÿ]+r)(?![A-Za-zÀ-ÿ])/gi, function (m0, p1, p2, v) {
       return ehInf(v) ? p1 + p2 + presente3(v) : m0;
     });

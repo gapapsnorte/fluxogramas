@@ -1217,6 +1217,22 @@
     if (opc.refs) us.forEach(function (u) { u.ref = opc.refs[u.i]; });
     var GL = globais(texto, toks, P.men, us);
     var explicito = false, itens = [], setores = [], aberto = null, par = null, ant = null, destAnt = null, uAnt = null, porU = [];
+    /* decisão dentro de decisão (29/11/2026): pilha das decisões abertas por fora da atual */
+    var pilha = [], ANINHAR = !opc.tags && !(typeof globalThis !== "undefined" && globalThis.__desligarFala && globalThis.__desligarFala[17]);
+    var VAZIA = /^(estiver|estiverem|tiver|tiverem|puder|puderem|conseguir|ainda|tambem|quando|sobre|depois|outra|outro|outros|mesmo|mesma|aquela|aquele|aquilo|porque|estava|estao|tenho|temos|nesse|nessa|desse|dessa|deles|delas|antes|todos|todas|agora|informacao|informacoes|processo|processos|documento|documentos|sistema|unidade|unidades|equipe|equipes|gerencia|gerencias|servico|pessoa|pessoas|dados|area|areas|setor|setores|pedido|pedidos|paciente|pacientes|usuario|usuarios|usuaria|usuarias)$/;
+    function palavrasDe(t) { return norm(t || "").split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 4 && !VAZIA.test(w); }); }
+    function retoma(a2, b2) {      // as duas falas têm palavra de conteúdo em comum (pelos 4 primeiros caracteres)?
+      var pb = palavrasDe(b2).map(function (w) { return w.slice(0, 4); });
+      return palavrasDe(a2).some(function (w) { return pb.indexOf(w.slice(0, 4)) >= 0; });
+    }
+    function ramoEncerrado(rm) { return rm && rm.passos.length && /fim|volta/.test(rm.passos[rm.passos.length - 1].k); }
+    // "Em seguida, o Colegiado decide se…", "Depois, verifica-se se…": a frase volta ao fluxo principal, não abre pergunta no ramo
+    function abreSequencia(u2) {
+      var ws = [];
+      for (var k2 = u2.i - 1; k2 >= 0 && info[k2].frase === info[u2.i].frase && ws.length < 6; k2--) ws.unshift(toks[k2].n);
+      return /(^| )(em seguida|depois|apos|na sequencia|por fim|por ultimo|entao|logo apos|posteriormente)( |$)/.test(ws.join(" "));
+    }
+    function textoDec(it2) { return (it2.nome || "") + " " + (it2._u ? it2._u.texto : ""); }
     function registrar(s) { if (s && s !== NARR && setores.indexOf(s) < 0) setores.push(s); return s; }
     // "As equipes" e depois "a equipe" são a mesma raia
     function chaveRaia(s) { return norm(s).split(/\s+/).map(function (w) { return w.length > 3 ? w.replace(/s$/, "") : w; }).join(" "); }
@@ -1282,12 +1298,48 @@
           aberto = null; par = null; uAnt = u;
           return;
         }
+        var negD = /(^|[^a-z])(nao|senao|nem)([^a-z]|$)/.test(norm(u.texto));
+        // "Se a família não puder, …" depois de "Se a família aceitar…": é o "Não" da pergunta aberta, não pergunta nova
+        if (ANINHAR && aberto && negD && /^(se|caso|quando)$/.test(toks[u.i].n) && retoma(u.texto, textoDec(aberto.it)) &&
+            !aberto.it.ramos.some(function (rr) { return /^n/i.test(rr.rotulo); })) {
+          if (!aberto.it.ramos.length) aberto.it.ramos.push({ rotulo: "Sim", passos: [] });
+          var rn = { rotulo: "Não", passos: [] }; aberto.it.ramos.push(rn); aberto.ramo = rn; aberto.mFrase = u.fraseFim; aberto.mLinha = u.linha;
+          par = null; uAnt = u;
+          return;
+        }
+        var txtRamoD = aberto && aberto.ramo ? aberto.ramo.passos.map(function (pp) { return pp.u ? pp.u.texto : (pp._u ? pp._u.texto : pp.nome || ""); }).join(" ") : "";
+        if (ANINHAR && aberto && aberto.ramo && !ramoEncerrado(aberto.ramo) && !abreSequencia(u) &&
+            ((!aberto.ramo.passos.length && u.frase <= (aberto.mFrase || 0) + 1) || (aberto.ramo.passos.length && retoma(u.texto, txtRamoD) && !retoma(u.texto, textoDec(aberto.it))))) {
+          aberto.ramo.passos.push(it); pilha.push(aberto);
+          aberto = { it: it, ramo: null, dFrase: u.fraseFim, dLinha: u.linha };
+          par = null; uAnt = u;
+          return;
+        }
+        pilha = [];
         itens.push(it);
         aberto = { it: it, ramo: null, dFrase: u.fraseFim, dLinha: u.linha };
         par = null; uAnt = u;
         return;
       }
       if (u.k === "RAM") {
+        if (ANINHAR && aberto) {
+          var negR = /(^|[^a-z])(nao|senao|contrario|nem)([^a-z]|$)/.test(norm(u.texto));
+          var txtRamo = aberto.ramo ? aberto.ramo.passos.map(function (pp) { return pp.u ? pp.u.texto : (pp._u ? pp._u.texto : pp.nome || ""); }).join(" ") : "";
+          var daAtual = retoma(u.texto, textoDec(aberto.it));
+          if (aberto.ramo && aberto.ramo.passos.length && !ramoEncerrado(aberto.ramo) && !negR && !daAtual && !abreSequencia(u) && retoma(u.texto, txtRamo)) {
+            // "…solta os módulos, mede cada módulo… Se os módulos passarem, …": pergunta nova sobre o que acabou de acontecer no ramo
+            var itq = { k: "decisao", nome: cap(nomeDecisao(toks, u, {}).replace(/^(se|caso|quando)\s+/i, "")), setor: registrar(ant), ramos: [], _ref: u.ref, _u: u, _tirar: {} };
+            aberto.ramo.passos.push(itq); pilha.push(aberto);
+            aberto = { it: itq, ramo: null, dFrase: u.fraseFim, dLinha: u.linha };
+          } else if (pilha.length && !daAtual) {
+            // a resposta fala de uma decisão de fora ("Quando nem atende" → "A pessoa atendeu?"), ou a de dentro já tem os dois lados
+            var pz = -1;
+            for (var zz = pilha.length - 1; zz >= 0; zz--) if (retoma(u.texto, textoDec(pilha[zz].it))) { pz = zz; break; }
+            if (pz < 0 && aberto.it.ramos.length >= 2) pz = pilha.length - 1;
+            if (pz >= 0) { aberto = pilha[pz]; pilha = pilha.slice(0, pz); }
+          }
+          if (negR && aberto.it.ramos.length === 1 && /^sim$/i.test(aberto.it.ramos[0].rotulo)) u._negRamo = true;      // é o "Não" da mesma pergunta
+        }
         // resposta sem pergunta antes ("Na ausência de resposta, reitera"): a própria resposta vira a decisão
         if (!aberto && u.texto.split(/\s+/).length >= 2) {
           var rot0 = rotuloRamo(u), nd = nomeDecisao(toks, u, {}).replace(/^(Na |No )?(aus[eê]ncia de|falta de|inexist[eê]ncia de|n[aã]o)\s+/i, "");
@@ -1296,7 +1348,7 @@
           aberto = { it: itd, ramo: null, dFrase: u.fraseFim, dLinha: u.linha };
         }
         // condição sobre o resultado do passo anterior ("…verifico se constava na planilha. Se constava, localizo…") é outra decisão
-        if (!opc.tags && aberto && aberto.it.ramos.length === 1 && aberto.it.ramos[0].passos.length && rotuloRamo(u) === aberto.it.ramos[0].rotulo &&
+        if (!opc.tags && !u._negRamo && aberto && aberto.it.ramos.length === 1 && aberto.it.ramos[0].passos.length && rotuloRamo(u) === aberto.it.ramos[0].rotulo &&
             uAnt && uAnt.k === "TAR" && /^(se|caso|quando)$/.test(toks[u.i].n) &&
             u.idx.some(function (x) { var w = toks[x].n; return w.length >= 5 && uAnt.idx.some(function (y) { return toks[y].n.slice(0, 5) === w.slice(0, 5); }); })) {
           var itn = { k: "decisao", nome: cap(nomeDecisao(toks, u, {}).replace(/^(se|caso|quando)\s+/i, "")), setor: registrar(ant), ramos: [], _ref: u.ref, _u: u, _tirar: {} };
@@ -1305,7 +1357,7 @@
           uAnt = u;
           return;
         }
-        if (aberto) { var r = { rotulo: rotuloRamo(u), passos: [] };
+        if (aberto) { var r = { rotulo: u._negRamo ? "Não" : rotuloRamo(u), passos: [] };
           if (aberto.it.ramos.length === 1 && aberto.it.ramos[0].rotulo === r.rotulo) r.rotulo = r.rotulo === "Sim" ? "Não" : "Sim"; aberto.it.ramos.push(r); aberto.ramo = r; aberto.mFrase = u.fraseFim; aberto.mLinha = u.linha; }
         uAnt = u;
         return;
@@ -1338,7 +1390,7 @@
       } else if (par && (u.frase === par.frase || u.linha === par.linha || info[u.i].L.marcador || info[u.i].L.recuo) && passo.k !== "volta") {
         par.ramos.push({ rotulo: "", passos: [passo] });
       } else {
-        aberto = null; par = null;
+        aberto = null; par = null; pilha = [];
         if (passo.k === "volta") passo = { k: "tarefa", nome: nomeTarefa(modelo, toks, u, {}), setor: registrar(ant), tipo: "tarefa", u: u, tirar: {} };
         itens.push(passo);
       }
@@ -1393,20 +1445,25 @@
       anteriores.forEach(function (a) { var s = parecido(txt, a.nome); if (s > bv) { bv = s; melhor = a; } });
       return bv >= 0.25 ? melhor : null;
     }
-    itens.forEach(function (it, idx) {
-      if (it.k === "decisao") {
-        it.ramos.forEach(function (r) {
-          r.passos = r.passos.map(function (p) {
-            if (p.k !== "volta") return p;
-            var a = alvoDe(p) || (function () { for (var z = idx - 1; z >= 0; z--) if (itens[z].k === "tarefa") return itens[z]; return null; })();
-            if (!a) return { k: "tarefa", nome: cap(p.u.texto), setor: it.setor, tipo: "tarefa" };
-            return { k: "volta", alvo: a.nome, exato: true, bruto: p.u.texto };
+    (function voltas(lista) {      // em qualquer profundidade (decisão dentro de decisão)
+      lista.forEach(function (it, idx) {
+        if (it.k === "decisao") {
+          anteriores.push(it);
+          it.ramos.forEach(function (r) {
+            r.passos = r.passos.map(function (p) {
+              if (p.k !== "volta") return p;
+              var a = alvoDe(p) || (function () { for (var z = anteriores.length - 1; z >= 0; z--) if (anteriores[z].k === "tarefa") return anteriores[z]; return null; })();
+              if (!a) return { k: "tarefa", nome: cap(p.u.texto), setor: it.setor, tipo: "tarefa" };
+              return { k: "volta", alvo: a.nome, exato: true, bruto: p.u.texto };
+            });
+            r.passos.forEach(function (p) { if (p.k === "tarefa") anteriores.push(p); });
+            voltas(r.passos.filter(function (p) { return p.k === "decisao"; }));
           });
-          r.passos.forEach(function (p) { if (p.k === "tarefa") anteriores.push(p); });
-        });
-      }
-      if (it.k === "tarefa" || it.k === "decisao") anteriores.push(it);
-    });
+          return;
+        }
+        if (it.k === "tarefa") anteriores.push(it);
+      });
+    })(itens);
     // nomes repetidos atrapalham a volta: o primeiro fica com o nome
     var titulo = "";
     var l0 = texto.split("\n")[0].trim();
