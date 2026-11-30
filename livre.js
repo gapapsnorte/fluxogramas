@@ -874,6 +874,18 @@
       u2.texto = u2.partes.map(function (pp) { return texto.slice(toks[pp[0]].s, toks[pp[1] - 1].e); }).join(" ");
       return u2;
     }
+    // Conferir um objeto é uma tarefa. Uma condição explícita na frase seguinte abre a decisão.
+    if (!opc.tags) us.forEach(function (u, i) {
+      if (u.k !== "DEC" || !/\bconfere(?:m)?\s+(?:a|o|as|os)\s+[\p{L}-]+(?:\s+e)?$/iu.test(u.texto)) return;
+      if (/[?]/.test(texto.slice(toks[u.i].s, toks[u.j - 1].e + 1)) || /\b(se|caso|quando)\b/i.test(u.texto)) return;
+      var seguinte = us[i + 1];
+      if (seguinte && seguinte.k === "RAM") {
+        if (!/^se\s/i.test(seguinte.texto) || /^se\s+(sim|não)\b/i.test(seguinte.texto)) return;
+        seguinte.k = "DEC";
+      }
+      u.k = "TAR";
+      if (toks[u.j - 1].n === "e") refazU(u, u.idx.slice(0, -1));
+    });
     function inicioFrase(i) { return !toks[i - 1] || /^[.;!?\n]$/.test(toks[i - 1].t) || toks[i - 1].s < (LT ? LT.fim : -1); }
     // texto em 1ª pessoa: "o cuidador abre o portão", "as direções devolvem as listas" -> outra pessoa fazendo, mesmo que o treino não conheça o nome
     if (!opc.tags && nP1 >= 2) {
@@ -1512,7 +1524,7 @@
   /* ---------- tabela colada do Word/Excel (colunas separadas por tabulação) ----------
      Cada linha da tabela é um quadro: a coluna de atividade dá o nome e a de responsável dá a raia. */
   var COL_NOME = [/^(n[ºo°]?\s*)?(atividade|atividades)\b/, /^(etapa|etapas)\b/, /^(passo|passos)\b/, /^(a[cç][aã]o|a[cç][oõ]es)\b/, /^o\s*qu[eê]\b/, /^(what)\b/, /^(tarefa|tarefas)\b/, /^(procedimento)\b/];
-  var COL_ATOR = /^(ator|atores|respons[aá]vel|respons[aá]veis|quem|executor|executante|setor respons|unidade respons|who)\b/;
+  var COL_ATOR = /^(?:setor$|(?:setor|unidade) responsavel\b|(?:ator|atores|responsavel|responsaveis|quem|executor|executante|who)\b)/;
   function lerTabela(modelo, texto) {
     var linhas = String(texto || "").split(/\r?\n/), cab = -1, cols = null;
     for (var i = 0; i < linhas.length && i < 15; i++) {
@@ -1531,7 +1543,19 @@
     var numericos = nomes.filter(function (s) { return /^[\d.\s)º°-]+$/.test(s); }).length;
     var palavras = nomes.reduce(function (a, s) { return a + s.split(/\s+/).length; }, 0) / Math.max(nomes.length, 1);
     var ramos = corpo.some(function (l) { var c = l.split("\t").map(function (x) { return x.trim(); }); return /^\d+\.\d+/.test(c[0]) || c.some(function (x) { return /^(sim|n[aã]o|se sim|se n[aã]o|caso contr[aá]rio)\b\s*[-:–]/i.test(x); }); });
-    if (numericos > nomes.length / 2 || palavras > 16 || ramos) return null;
+    if (numericos > nomes.length / 2 && !ramos) {
+      // Uma coluna "Etapa" ou "Passo" pode conter apenas a numeração das atividades.
+      var cabecalho = linhas[cab].split("\t").map(function (s) { return norm(s).trim(); });
+      var atividade = cabecalho.findIndex(function (s) { return /^(acao|acoes|descricao|conduta|o que(?: fazer| faz| acontece)?)$/.test(s); });
+      if (atividade < 0 || atividade === cols.nome || cabecalho.some(function (s) { return /^(?:se )?(sim|nao)$/.test(s); })) return null;
+      var acoesSimples = corpo.every(function (l) {
+        var acao = (l.split("\t")[atividade] || "").trim();
+        return acao && acao.split(/\s+/).length <= 16 && !/(?:^|\s)(?:se|caso|senão)\b|[?;]/i.test(acao);
+      });
+      if (!acoesSimples) return null;
+      cols.nome = atividade;
+    } else if (numericos > nomes.length / 2) return null;
+    if (palavras > 16 || ramos) return null;
     function limpaCel(s) { return String(s || "").replace(/^[\s•●▪*-]+/, "").replace(/\s+/g, " ").trim(); }
     corpo.forEach(function (l) {
       var cel = l.split("\t"), bruto = limpaCel(cel[cols.nome]);

@@ -165,8 +165,8 @@
     toque($("#canvas"));
   }
   function abrirDesenho(xml, r) {
-    tela("tDesenho"); criarEditor();
-    return modeler.importXML(xml).then(function () {
+    tela("tDesenho");
+    return new Promise(function (resolve) { requestAnimationFrame(resolve); }).then(function () { criarEditor(); return modeler.importXML(xml); }).then(function () {
       modeler.get("canvas").zoom("fit-viewport", "auto");
       if (r) {
         var m = /<bpmn:participant[^>]*name="([^"]+)"/.exec(xml) || /<bpmn:process[^>]*name="([^"]+)"/.exec(xml);
@@ -178,7 +178,7 @@
       }
       $("#nomeDes").textContent = atual.nome;
       return guardarAtual(true);
-    }, function (e) { toast("Não consegui abrir o desenho: " + e.message); tela("tTexto"); });
+    }).catch(function (e) { tela("tTexto"); aviso("Falha ao abrir ou guardar o desenho: " + (e.message || e)); });
   }
   function selecionado() { var s = modeler.get("selection").get(); return s.length === 1 ? s[0] : null; }
   $("#bDesfazer").onclick = function () { modeler.get("commandStack").undo(); };

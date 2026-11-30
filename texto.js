@@ -555,24 +555,22 @@
     }
     var achados = Object.keys(suj).filter(function (n) { return suj[n] >= 2 || (suj[n] >= 1 && cont[n] >= 2); })
       .map(function (n) { return { v: n, c: raia[n] || n }; });
-    /* (GPT, 29/11) cargo em minúscula como sujeito: "a supervisora verifica", "a escalista troca", "a comissão compara",
-       "o almoxarife guarda". Palavra com cara de cargo (-ora, -or, -ista, -eira, -eiro, -ente, -ário/-ária, -ife, -ão), depois
-       de "o/a" no começo da oração e antes de verbo, 2 vezes ou mais. */
-    // DESLIGADA (29/11): mesmo só em fala, tirou 0,2 da prosa longa; ganho de +0,8 nos textos do GPT. Ligar com __ligarCargos.
-    if (typeof globalThis !== "undefined" && globalThis.__ligarCargos && /(?:^|[^A-Za-zÀ-ÿ])(?:eu|a gente|você|né|tá)(?![A-Za-zÀ-ÿ])/i.test(texto)) {
-      var cargo = {}, RE_CARGO = /^[a-zà-ÿ]{4,}(?:ora|or|ista|eira|eiro|ente|ário|ária|ife|ão)$/, NAO_CARGO = /^(processo|pedido|caminhão|cartão|botão|portão|pão|mão|não|então|razão|solicitação|requisição|declaração|informação|devolução|prescrição|avaliação|reunião|sessão|questão|ação|anotação|lição|opção|situação|posição|condição|separação|conferência|valor|maior|menor|melhor|pior|anterior|posterior|exterior|interior|cor|amor|setor|elevador|computador|monitor|ventilador|carregador|primeiro|dinheiro|banheiro|terreiro|janeiro|fevereiro|inteiro|tempo|seguinte|corrente|diferente|presente|frente|cliente|ambiente|suficiente|necessário|horário|calendário|formulário|salário|diário|comentário|inventário|armário|ária)$/;
+    // 16: cargo ou setor conhecido no sujeito da oração, imediatamente antes do verbo.
+    if (!(typeof globalThis !== "undefined" && globalThis.__desligarFala || {})[16] ) {
+      // (30/11) lista geral de cargos e setores comuns; a de 29/11 tinha só os cinco dos textos do GPT.
+      var RE_CARGO = globalThis.__cargosVelhos ? /^(?:supervisor[a]?|logistica|comissao|escalista|almoxarife)$/ :
+        /^(?:supervisor[a]?|logistica|comissao|escalista|almoxarife|almoxarifado|enfermeir[oa]|enfermagem|medic[oa]|dentista|farmaceutic[oa]|farmacia|psicolog[oa]|nutricionista|fisioterapeuta|assistente|atendente|acolhimento|triagem|regulacao|ouvidoria|laboratorio|porteir[oa]|portaria|zelador[a]?|sindic[oa]|mecanic[oa]|eletricista|pedreiro|motorista|entregador[a]?|vendedor[a]?|gerente|chefe|gestor[a]?|diretor[a]?|coordenador[a]?|professor[a]?|secretari[oa]|tesoureir[oa]|financeiro|cozinheir[oa]|cuidador[a]?|estagiari[oa]|faxineir[oa])$/;
       for (var j = 0; j + 2 < w.length; j++) {
-        if (!/^(o|a)$/i.test(limpo(w[j])) || /[.,;:!?]$/.test(w[j])) continue;
-        var pal = limpo(w[j + 1]).toLowerCase();
-        if (!RE_CARGO.test(pal) || NAO_CARGO.test(norm(pal)) || NAO_CARGO.test(pal) || livre.infinitivo(modelo, pal)) continue;
-        if (/[.,;:!?]$/.test(w[j + 1]) || !inicioOracao(j) || !verboEm(j + 2)) continue;
-        cargo[pal] = (cargo[pal] || 0) + 1;
+        if (!/^[oa]$/i.test(w[j]) || !inicioOracao(j)) continue;
+        var pal = w[j + 1];
+        if (!RE_CARGO.test(norm(pal)) || !verboEm(j + 2)) continue;
+        // "a técnica de enfermagem", "o médico da equipe": cargo composto, quem lê é o modelo
+        if (!globalThis.__cargoComposto && /^(de|da|do|das|dos)$/i.test(w[j + 2] || "")) continue;
+        // "a pilha que a enfermagem deixou": oração relativa, não é quem faz o passo
+        if (!globalThis.__cargoRelativa && j > 0 && /^que$/i.test(w[j - 1])) continue;
+        if (achados.some(function (x) { return norm(x.c) === norm(pal); })) continue;
+        achados.push({ v: pal, c: pal.charAt(0).toUpperCase() + pal.slice(1) });
       }
-      Object.keys(cargo).forEach(function (pal) {
-        if (cargo[pal] < 2) return;
-        var c = pal.charAt(0).toUpperCase() + pal.slice(1);
-        if (!achados.some(function (x) { return norm(x.c) === norm(c); })) achados.push({ v: pal, c: c });
-      });
     }
     return achados;
   }
@@ -734,7 +732,8 @@
       var re = new RegExp(",\\s+((?:o|a|seu|dona|tia|tio)\\s+)?(" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")\\s+([a-zà-ÿ]+)", "g");
       texto = texto.replace(re, function (m0, art, nome, v) {
         if (DEPOIS_NAO_VERBO.test(v) || !livre.infinitivo(modelo, v)) return m0;
-        return ". " + (art ? cap(art) : "") + nome + " " + v;
+        // (30/11) cap() tira o espaço: era "Omotorista", "AMarta" e a pessoa deixava de ser reconhecida
+        return ". " + (art ? (globalThis.__artigoColado ? cap(art) : cap(art) + " ") : "") + nome + " " + v;
       });
     });
     return texto;
@@ -782,6 +781,10 @@
       var v = r + (g === "ando" ? "ar" : g === "endo" ? "er" : "ir");
       return ehInf(v) ? presente3(v) : m0;
     });
+    // 19 (T8, 30/11): frase inteira de comentário na fala — "Geralmente o pessoal quer sábado", "Não precisa ficar
+    // discutindo…", "Isso dá um trabalho danado…", "Parece muita coisa mas é rapidinho" — não é passo nem decisão.
+    if (!DESL[19] && /(?:^|[^A-Za-zÀ-ÿ])(?:eu|a gente|você|né|tá)(?![A-Za-zÀ-ÿ])/i.test(t))
+      t = t.replace(/(^|[.!?]\s+)(?:(?:mas|e|aí|então),?\s+)?(?:geralmente|normalmente|não precisa|não adianta|isso (?:dá|evita|cansa|ajuda|é)|parece|a ideia (?:é|era)|nossa|tem gente que|é basicamente|é mais pra|assim ninguém)\b[^.!?]*[.!?]/gi, "$1");
     return t;
   }
   function semConversa(texto, livre, modelo, ent) {
@@ -894,6 +897,7 @@
       palavras: proprias.length ? function (nome) { var l = new Leitor({ palavras: proprias, setores: [] }), t = l.tipoDe(nome); return t === "tarefa" ? null : t; } : null
     };
     if (extraOpc) for (var c in extraOpc) o[c] = extraOpc[c];      // só para os testes de diagnóstico
+    if (typeof globalThis !== "undefined" && globalThis.__verPessoas) console.log("PESSOAS", JSON.stringify(o.extras), "\nTEXTO", texto);
     var lido = livre.ler(modelo, texto, o);
     if (gente.length) {
       var linhas = String(texto).split("\n");
@@ -935,6 +939,9 @@
     var falhaLivre = "";
     var livre = raiz.TextoLivre || exigir("./livre.js"), modelo = raiz.ModeloTexto || exigir("./modelo_texto.js");
     texto = limpar(texto);
+    // Explicita o sujeito compartilhado em duas ações transitivas de um setor.
+    if (modo !== "regras") texto = texto.replace(/(^|[.!?]\s+)((?:A|O) [\p{L}-]+) ((?:confere|consulta) (?:a|o|as|os) [\p{L}-]+) e ((?:encerra|registra|atualiza|arquiva|envia) (?:a|o|as|os) [\p{L}-]+)(?=\s*(?:[.!]|$))/giu,
+      function (_, inicio, setor, primeira, segunda) { return inicio + setor + " " + primeira + ". " + setor + " " + segunda; });
     var tab = livre && modelo && modo !== "regras" && livre.lerTabela ? livre.lerTabela(modelo, texto) : null;
     if (tab) {
       tab.setores.forEach(function (s) { leitor.registrar(s); });
