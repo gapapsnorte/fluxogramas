@@ -52,7 +52,7 @@
     var l = listar();
     $("#lista").innerHTML = l.length ? l.map(function (p) {
       return "<div class='cartao' data-id='" + esc(p.id) + "'><div class='t'><b>" + esc(p.nome) + "</b><small>" + dataCurta(p.data) + (p.xml ? "" : " · só o texto") + "</small></div><button class='fino' data-apagar='" + esc(p.id) + "'>Apagar</button></div>";
-    }).join("") : "<div class='vazio'>Nenhum fluxograma guardado ainda.<br>Grave um áudio ou escreva o texto para começar.</div>";
+    }).join("") : "<div class='vazio'><img class='fofo ilus' src='img/fofo_fluxo.webp' alt=''>Nenhum fluxograma guardado ainda.<br>Grave um áudio ou escreva o texto para começar.</div>";
   }
   $("#lista").addEventListener("click", function (e) {
     var ap = e.target.getAttribute("data-apagar");
@@ -66,7 +66,7 @@
     var c = e.target.closest(".cartao"); if (!c) return;
     var q = listar().filter(function (x) { return x.id === c.getAttribute("data-id"); })[0]; if (!q) return;
     atual = q; $("#texto").value = q.texto || "";
-    if (q.xml) abrirDesenho(q.xml); else { aviso(""); tela("tTexto"); }
+    if (q.xml) abrirDesenho(q.xml); else { aviso(""); tela("tTexto"); contarErros(); }
   });
   function guardarAtual(silencio) {
     if (!atual) return Promise.resolve();
@@ -88,6 +88,7 @@
     if (erro) { toast(erro); return; }
     gravando = true; inicioGrav = Date.now(); relogio(); cronometro = setInterval(relogio, 500);
     $("#bola").classList.add("gravando"); $("#bola").textContent = "●"; $("#barra").style.display = "none";
+    $("#tGravar").classList.add("gravando"); $("#ilusGrav").src = "img/fofo_microfone.webp"; pararDicas();
     $("#estado").textContent = "Fale o passo a passo: quem faz o quê, em que ordem, e o que acontece em cada caso.";
     $("#bParar").disabled = false; $("#bParar").textContent = "Parar e transcrever";
     tela("tGravar");
@@ -96,6 +97,7 @@
     if (!gravando) return;
     gravando = false; clearInterval(cronometro);
     $("#bola").classList.remove("gravando"); $("#bola").textContent = "…";
+    $("#tGravar").classList.remove("gravando"); $("#ilusGrav").src = "img/fofo_lapis.webp"; comecarDicas();
     $("#estado").textContent = "Transcrevendo no aparelho. Leva mais ou menos o tempo da gravação; pode deixar a tela aberta.";
     $("#barra").style.display = "block"; $("#barra i").style.width = "2%";
     $("#bParar").disabled = true; $("#bParar").textContent = "Transcrevendo…";
@@ -103,12 +105,14 @@
   }
   window.appEvento = function (tipo, valor) {
     if (tipo === "transcricao_progresso") { $("#barra i").style.width = Math.max(2, Math.min(100, +valor || 0)) + "%"; return; }
+    if (tipo === "transcricao_fim" || tipo === "transcricao_erro") pararDicas();
     if (tipo === "transcricao_fim") {
       var txt = String(valor || "").trim();
       if (!anexar || !atual) novo("");
       $("#texto").value = ($("#texto").value.trim() ? $("#texto").value.trim() + "\n" : "") + txt;
       aviso(txt ? "Confira o texto antes de desenhar: a transcrição pode errar nomes e siglas." : "Não consegui entender a gravação. Tente de novo, falando mais perto do aparelho.");
       tela("tTexto"); guardarAtual(true);
+      if (txt) contarErros().then(function (n) { if (n) aviso("Achei " + n + (n === 1 ? " palavra que pode ter saído errada" : " palavras que podem ter saído erradas") + " na transcrição: toque em “✨ Revisar” para conferir."); });
       return;
     }
     if (tipo === "transcricao_erro") { toast("Não foi possível transcrever: " + valor); tela(atual ? "tTexto" : "tInicio"); return; }
@@ -118,28 +122,62 @@
     if (tipo === "gravado") $("#estado").textContent = "Gravação de " + valor + " recebida. Transcrevendo no aparelho; pode levar alguns minutos, deixe a tela aberta.";
   };
   $("#bGravar").onclick = function () { comecarGravacao(false); };
-  /* Rápida (Whisper base) ou Caprichada (Whisper small): só na versão web; o APK usa o modelo que vem dentro dele */
-  (function () {
-    if (!A.web) return;
-    var NOTAS = { rapida: "Mais leve e mais rápida; erra mais palavras. Boa para recados curtos.",
-      caprichada: "Erra bem menos palavras; leva umas 3 vezes mais tempo. Na primeira vez baixa uns 250 MB (melhor no Wi-Fi). O áudio continua só no aparelho." };
-    function marcar(q) {
-      [].forEach.call(document.querySelectorAll("#vozEscolha button"), function (b) { b.classList.toggle("escolhida", b.getAttribute("data-voz") === q); });
-      $("#vozNota").textContent = NOTAS[q];
-    }
-    $("#vozEscolha").style.display = "block";
-    marcar(A.obter("voz") || "rapida");
-    [].forEach.call(document.querySelectorAll("#vozEscolha button"), function (b) {
-      b.onclick = function () { var q = b.getAttribute("data-voz"); A.guardar("voz", q); marcar(q); };
-    });
-  })();
   $("#bMaisAudio").onclick = function () { comecarGravacao(true); };
   $("#bParar").onclick = pararGravacao;
   $("#bGravarVoltar").onclick = function () { if (gravando) { gravando = false; clearInterval(cronometro); } A.gravarCancelar(); tela(anexar && atual ? "tTexto" : "tInicio"); };
 
   /* ---------- texto -> fluxograma ---------- */
   function aviso(m) { var a = $("#aviso"); a.textContent = m || ""; a.style.display = m ? "block" : "none"; }
-  $("#bEscrever").onclick = function () { novo(""); tela("tTexto"); };
+  /* ---------- autocorreção com sugestão (30/11): a pessoa decide cada troca ---------- */
+  function pessoal() { try { return JSON.parse(A.obter("dic_pessoal") || "{}"); } catch (e) { return {}; } }
+  var veroPronto = null;
+  function carregarVero() {
+    if (window.VeroPT) return Promise.resolve();
+    return veroPronto || (veroPronto = new Promise(function (ok) {
+      var s = document.createElement("script"); s.src = "vero.js"; s.onload = ok; s.onerror = ok; document.head.appendChild(s);
+    }));
+  }
+  function achados() { return window.Corretor ? Corretor.revisar($("#texto").value, window.DicionarioPT, { pessoal: pessoal() }) : []; }
+  function contarErros() {
+    return carregarVero().then(function () {
+      var n = achados().length;
+      $("#bRevisar").textContent = n ? "✨ Revisar " + n + (n === 1 ? " palavra" : " palavras") : "✨ Revisar palavras";
+      return n;
+    });
+  }
+  function abrirRevisao() {
+    $("#bRevisar").disabled = true;
+    carregarVero().then(function () {
+      $("#bRevisar").disabled = false;
+      var lista = achados();
+      if (!lista.length) { $("#folha").classList.remove("ativa"); contarErros(); toast("Nenhuma palavra estranha por aqui ✨"); return; }
+      folha("<h2>Revisar palavras</h2><div style='color:var(--suave);font-size:14px;margin-top:-4px'>Toque na palavra certa, ou em “manter” se a original estiver certa.</div>" +
+        lista.map(function (x, i) {
+          return "<div class='revItem'><div class='revFrase'>" + esc(x.antes) + "<mark>" + esc(x.palavra) + "</mark>" + esc(x.depois) + "</div><div class='revOpcoes'>" +
+            x.sugestoes.map(function (s, k) { return "<button class='revSug' data-i='" + i + "' data-k='" + k + "'>" + esc(s) + "</button>"; }).join("") +
+            "<button class='revManter' data-i='" + i + "'>manter</button></div></div>";
+        }).join("") +
+        "<div class='paletas' style='margin-top:6px'><button class='forte' id='bRevTodas'>Trocar todas pela 1ª sugestão</button><button id='bRevFechar'>Fechar</button></div>");
+      function trocar(escolhas) {
+        $("#texto").value = Corretor.aplicar($("#texto").value, escolhas);
+        if (atual) guardarAtual(true);
+        abrirRevisao();
+      }
+      [].forEach.call(document.querySelectorAll(".revSug"), function (b) {
+        b.onclick = function () { var x = lista[+b.getAttribute("data-i")]; trocar([{ ini: x.ini, fim: x.fim, por: x.sugestoes[+b.getAttribute("data-k")] }]); };
+      });
+      [].forEach.call(document.querySelectorAll(".revManter"), function (b) {
+        b.onclick = function () { var p = pessoal(); p[lista[+b.getAttribute("data-i")].palavra.toLowerCase()] = 1; A.guardar("dic_pessoal", JSON.stringify(p)); abrirRevisao(); };
+      });
+      $("#bRevTodas").onclick = function () { trocar(lista.map(function (x) { return { ini: x.ini, fim: x.fim, por: x.sugestoes[0] }; })); };
+      $("#bRevFechar").onclick = function () { $("#folha").classList.remove("ativa"); contarErros(); };
+    });
+  }
+  $("#bRevisar").onclick = abrirRevisao;
+  var digitando = null;
+  $("#texto").addEventListener("input", function () { clearTimeout(digitando); digitando = setTimeout(contarErros, 900); });
+
+  $("#bEscrever").onclick = function () { novo(""); tela("tTexto"); contarErros(); };
   $("#bTextoVoltar").onclick = function () { guardarSeTiverTexto(); desenharLista(); tela("tInicio"); };
   function guardarSeTiverTexto() { if (atual && ($("#texto").value.trim() || atual.xml)) guardarAtual(true); }
   $("#bDesenhar").onclick = function () {
@@ -150,9 +188,9 @@
     if (!r.xml) { aviso((r.avisos || []).join(" ") || "Não encontrei nenhum passo no texto."); return; }
     if (atual.xml) {
       folha("<h2>Desenhar de novo?</h2><div>O desenho atual, com os ajustes que você fez à mão, será trocado pelo que sair do texto.</div><button class='forte' id='fSim'>Desenhar de novo</button><button id='fNao'>Ficar com o desenho atual</button>");
-      $("#fSim").onclick = function () { fecharFolha(); abrirDesenho(r.xml, r); };
+      $("#fSim").onclick = function () { fecharFolha(); abrirDesenho(r.xml, r); festa(); };
       $("#fNao").onclick = function () { fecharFolha(); abrirDesenho(atual.xml); };
-    } else abrirDesenho(r.xml, r);
+    } else { abrirDesenho(r.xml, r); festa(); }
   };
 
   /* ---------- editor ---------- */
@@ -241,7 +279,7 @@
     var s = modeler.get("selection").get(); if (!s.length) { toast("Toque num quadro primeiro"); return; }
     modeler.get("modeling").removeElements(s.slice()); toast("Apagado. “Desfazer” traz de volta.");
   };
-  $("#bTexto").onclick = function () { guardarAtual(true).then(function () { tela("tTexto"); }); };
+  $("#bTexto").onclick = function () { guardarAtual(true).then(function () { tela("tTexto"); contarErros(); }); };
   $("#bDesenhoVoltar").onclick = function () { guardarAtual(true).then(function () { desenharLista(); tela("tInicio"); }); };
   $("#bSalvar").onclick = function () {
     folha("<h2>Guardar com que nome?</h2><input id='fNome' value=\"" + esc(atual.nome === "Sem título" ? "" : atual.nome) + "\" placeholder='Nome do fluxograma'><button class='forte' id='fOk'>Guardar</button>");
@@ -391,6 +429,43 @@
   window.appVoltar = voltar;
 
   desenharLista();
+  /* ---------- coisas fofas (30/11): saudação, dicas, festa; "modo sério" desliga ---------- */
+  function aplicarSerio() {
+    var serio = A.obter("serio") === "1";
+    document.body.classList.toggle("serio", serio);
+    $("#bSerio").textContent = serio ? "Modo sério ligado · voltar ao fofo" : "Prefere sem desenhos? Modo sério";
+  }
+  $("#bSerio").onclick = function () { A.guardar("serio", A.obter("serio") === "1" ? "0" : "1"); aplicarSerio(); };
+  aplicarSerio();
+  (function () {
+    var h = new Date().getHours();
+    $("#saudacao").textContent = h < 5 ? "Trabalhando tarde, hein? 🌙" : h < 12 ? "Bom dia! ☀️ O que vamos desenhar hoje?" : h < 18 ? "Boa tarde! 🌷 O que vamos desenhar hoje?" : "Boa noite! 🌙 O que vamos desenhar hoje?";
+  })();
+  var DICAS = ["Dica: diga quem faz cada passo (“a enfermeira confere…”) e cada pessoa ganha a sua faixa.",
+    "Dica: “se tiver vaga…, se não…” vira uma pergunta com dois caminhos.",
+    "Dica: “enquanto a farmácia separa, a equipe avisa…” vira passos ao mesmo tempo.",
+    "Dica: depois de transcrever, toque em ✨ Revisar para conferir as palavras.",
+    "Dica: dá para gravar mais um pedaço e juntar ao texto com “● Gravar mais”.",
+    "Dica: no desenho, toque num quadro para renomear, mudar a cor ou apagar."];
+  var dicaT = null, dicaN = Math.floor(Math.random() * DICAS.length);
+  function comecarDicas() {
+    var d = $("#dica"); d.style.display = "block";
+    function mostrar() { d.textContent = DICAS[dicaN++ % DICAS.length]; }
+    mostrar(); clearInterval(dicaT); dicaT = setInterval(mostrar, 7000);
+  }
+  function pararDicas() { clearInterval(dicaT); $("#dica").style.display = "none"; }
+  function festa() {
+    if (document.body.classList.contains("serio")) return;
+    var f = $("#festa"), cores = ["#B9A5E0", "#F4A9C0", "#A8DCC8", "#FBE7A8"];
+    [].forEach.call(f.querySelectorAll("i"), function (x) { x.remove(); });
+    for (var k = 0; k < 26; k++) {
+      var c = document.createElement("i"), ang = Math.random() * 2 * Math.PI, raio = 120 + Math.random() * 160;
+      c.style.background = cores[k % 4]; c.style.setProperty("--x", Math.round(Math.cos(ang) * raio) + "px"); c.style.setProperty("--y", Math.round(Math.sin(ang) * raio) + "px");
+      f.appendChild(c);
+    }
+    f.classList.add("ativa"); setTimeout(function () { f.classList.remove("ativa"); }, 1700);
+  }
+
   $("#versao").textContent = "versão " + A.versao() + (window.TextoLivre && window.ModeloTexto ? "" : " · leitor treinado NÃO carregou");
   window.fb = { enviar: enviar, pdf: pdf, imagem: imagem, listar: listar };
 })();

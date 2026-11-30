@@ -1,6 +1,6 @@
 bpmn-js: licença bpmn.io (ver LICENSE nesta pasta); a marca bpmn.io fica visível no editor.
 Transformers.js 4.3.2 (Hugging Face): Apache-2.0.
 ONNX Runtime Web: MIT.
-Modelo de voz onnx-community/whisper-base (Whisper, OpenAI): Apache-2.0.
-Modelo de voz da opção Caprichada, onnx-community/whisper-small (Whisper, OpenAI): Apache-2.0; baixado do Hugging Face no primeiro uso.
+Modelo de voz onnx-community/whisper-small (Whisper, OpenAI): Apache-2.0; baixado do Hugging Face no primeiro uso.
+Vocabulário VERO pt-BR (projeto VERO / LibreOffice; LGPLv3 e MPL), usado só para conferir palavras na autocorreção (vero.js).
 Fonte Nunito: SIL Open Font License.

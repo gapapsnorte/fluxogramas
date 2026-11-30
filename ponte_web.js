@@ -75,7 +75,7 @@
   function transcrever(amostras) {
     if (amostras.length < 8000) throw new Error("gravação curta demais");
     modulo = modulo || import("./transcrever.js");
-    var qual = localStorage.getItem(P + "voz") || "rapida";
+    var qual = "caprichada";   // só a transcrição Caprichada (pedido dela, 30/11)
     return modulo.then(function (m) {
       return m.transcrever(amostras, function (pct) { evento("transcricao_progresso", pct); }, qual,
         function (pct) { evento("modelo_baixando", pct); });

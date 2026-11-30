@@ -62,15 +62,35 @@ textarea{width:100%;height:100%;border:1px solid var(--linha);border-radius:16px
 #folha .cx{background:var(--papel);width:100%;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-height:85%;overflow:auto}
 #folha h2{margin:0 0 4px;font-size:19px;font-weight:900}
 #folha input{font:inherit;font-weight:700;border:1px solid var(--linha);border-radius:14px;padding:14px;width:100%}
-#vozEscolha{margin:14px 0 4px;padding:12px 14px;background:#fff;border-radius:18px;box-shadow:0 1px 3px rgba(74,63,85,.08)}
-.vozTitulo{font-size:14px;color:var(--suave);margin-bottom:8px}
-.vozBotoes{display:flex;gap:8px}.vozBotoes button{flex:1;min-height:44px;background:#F3EEF8;color:var(--tinta)}
-.vozBotoes button.escolhida{background:var(--lilas,#B9A5E0);color:#fff;font-weight:700}
-.vozNota{font-size:13px;color:var(--suave);margin-top:8px;line-height:1.35}
 .paletas{display:flex;gap:6px}.paletas button{flex:1;min-height:40px;font-size:14px;padding:8px}.paletas button.escolhida{background:var(--lilas);color:#fff}
 .amostras{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .amostras button{min-height:54px;border:3px solid;font-weight:700;font-size:14px;padding:6px}
 .amostras button.sem{background:#fff !important;border:2px dashed var(--suave) !important;color:var(--suave)}
+.revItem{border:1px solid var(--linha);border-radius:16px;padding:12px;background:var(--creme)}
+.revFrase{font-size:15px;line-height:1.45;color:var(--suave)}.revFrase mark{background:var(--rosa2);color:var(--tinta);font-weight:800;border-radius:6px;padding:0 4px}
+.revOpcoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.revOpcoes button{min-height:40px;padding:8px 12px;font-size:15px}
+.revSug{background:var(--menta2)}.revManter{background:transparent;color:var(--suave);border:1px dashed var(--linha)}
+/* coisas fofas (30/11, desenhos do Nano Banana); o "modo sério" esconde tudo */
+body.serio .fofo{display:none !important}
+.ilus{display:block;margin:0 auto;width:150px;height:auto;filter:drop-shadow(0 4px 10px rgba(74,63,85,.12));animation:flutua 3.2s ease-in-out infinite}
+@keyframes flutua{50%{transform:translateY(-6px) rotate(-1.5deg)}}
+#saudacao{font-size:15px;color:var(--suave);margin:6px 2px 0;font-weight:700}
+.ondas{display:none;gap:5px;align-items:center;height:34px}
+#tGravar.gravando .ondas{display:flex}
+.ondas i{display:block;width:6px;border-radius:4px;background:var(--lilas);animation:onda 1s ease-in-out infinite}
+.ondas i:nth-child(2n){background:var(--rosa)}.ondas i:nth-child(3n){background:var(--menta)}
+.ondas i:nth-child(1){animation-delay:-.9s}.ondas i:nth-child(2){animation-delay:-.7s}.ondas i:nth-child(3){animation-delay:-.5s}.ondas i:nth-child(4){animation-delay:-.3s}.ondas i:nth-child(5){animation-delay:-.6s}.ondas i:nth-child(6){animation-delay:-.2s}.ondas i:nth-child(7){animation-delay:-.8s}
+@keyframes onda{0%,100%{height:8px}50%{height:32px}}
+#dica{font-size:14px;color:var(--suave);background:var(--lilas2);border-radius:14px;padding:8px 12px;max-width:340px;display:none}
+#festa{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:6px;z-index:70;pointer-events:none}
+#festa.ativa{display:flex}
+#festa img{width:150px;animation:pula .6s cubic-bezier(.3,1.6,.5,1)}
+#festa b{font-size:22px;font-weight:900;background:#fff;padding:6px 16px;border-radius:16px;box-shadow:0 4px 14px rgba(74,63,85,.15)}
+#festa i{position:absolute;width:10px;height:14px;border-radius:3px;top:45%;left:50%;animation:confete 1.4s ease-out forwards}
+@keyframes pula{0%{transform:scale(.3)}100%{transform:scale(1)}}
+@keyframes confete{to{transform:translate(var(--x),var(--y)) rotate(540deg);opacity:0}}
+.vazio img{width:170px;margin:4px auto 10px}
+#bSerio{background:transparent;color:var(--suave);font-size:13px;min-height:36px;padding:6px 10px;font-weight:700}
 #toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;max-width:88%;display:none;z-index:60;text-align:center}
 </style>
 </head>
@@ -79,27 +99,27 @@ textarea{width:100%;height:100%;border:1px solid var(--linha);border-radius:16px
 <section class="tela ativa" id="tInicio">
   <header><h1>Fluxogramas</h1></header>
   <div class="corpo">
+    <div id="saudacao" class="fofo"></div>
     <div class="grande">
-      <button class="rosa" id="bGravar">● Gravar áudio</button>
-      <button class="forte" id="bEscrever">Escrever ou colar o texto</button>
-    </div>
-    <div id="vozEscolha" style="display:none">
-      <div class="vozTitulo">Transcrição do áudio</div>
-      <div class="vozBotoes"><button data-voz="rapida">Rápida</button><button data-voz="caprichada">Caprichada</button></div>
-      <div class="vozNota" id="vozNota"></div>
+      <button class="rosa" id="bGravar"><span class="fofo">🎙️ </span>Gravar áudio</button>
+      <button class="forte" id="bEscrever"><span class="fofo">✍️ </span>Escrever ou colar o texto</button>
     </div>
     <div id="lista"></div>
     <div id="versao" style="color:var(--suave);font-size:13px;text-align:center;padding:18px 0 4px"></div>
+    <div style="text-align:center"><button id="bSerio"></button></div>
   </div>
 </section>
 
 <section class="tela" id="tGravar">
   <header><button class="fino" id="bGravarVoltar">Cancelar</button><h1>Gravar</h1></header>
   <div id="gravador">
+    <img class="fofo ilus" id="ilusGrav" src="img/fofo_microfone.webp" alt="">
     <div id="bola">●</div>
+    <div class="ondas fofo"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div id="tempo">0:00</div>
     <div id="estado">Fale o passo a passo: quem faz o quê, em que ordem, e o que acontece em cada caso.</div>
     <div id="barra" style="display:none"><i></i></div>
+    <div id="dica" class="fofo"></div>
   </div>
   <div class="rodape"><button class="forte" id="bParar">Parar e transcrever</button></div>
 </section>
@@ -110,7 +130,7 @@ textarea{width:100%;height:100%;border:1px solid var(--linha);border-radius:16px
     <div style="flex:1;min-height:180px"><textarea id="texto" placeholder="Descreva o processo: quem faz o quê, em que ordem, e o que acontece em cada caso."></textarea></div>
     <div id="aviso"></div>
   </div>
-  <div class="rodape"><button class="forte" id="bDesenhar">Desenhar o fluxograma</button></div>
+  <div class="rodape"><button id="bRevisar" style="flex:0 0 auto">✨ Revisar palavras</button><button class="forte" id="bDesenhar"><span class="fofo">✨ </span>Desenhar o fluxograma</button></div>
 </section>
 
 <section class="tela" id="tDesenho">
@@ -131,13 +151,16 @@ textarea{width:100%;height:100%;border:1px solid var(--linha);border-radius:16px
 
 <div id="folha"><div class="cx" id="folhaCx"></div></div>
 <div id="toast"></div>
+<div id="festa" class="fofo"><img src="img/fofo_prancheta.webp" alt=""><b>Prontinho! ✨</b></div>
 
 <script src="vendor/bpmn-modeler.production.min.js"></script>
 <script src="pt.js"></script>
 <script src="modelo_texto.js"></script>
 <script src="livre.js"></script>
 <script src="texto.js"></script>
-<script>window.VERSAO_SITE = "20261130-1722";</script>
+<script src="dicionario.js"></script>
+<script src="corretor.js"></script>
+<script>window.VERSAO_SITE = "20261130-2011";</script>
 <script src="ponte_web.js"></script>
 <script src="mobile.js"></script>
 </body>

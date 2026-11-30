@@ -560,16 +560,29 @@
       // (30/11) lista geral de cargos e setores comuns; a de 29/11 tinha só os cinco dos textos do GPT.
       var RE_CARGO = globalThis.__cargosVelhos ? /^(?:supervisor[a]?|logistica|comissao|escalista|almoxarife)$/ :
         /^(?:supervisor[a]?|logistica|comissao|escalista|almoxarife|almoxarifado|enfermeir[oa]|enfermagem|medic[oa]|dentista|farmaceutic[oa]|farmacia|psicolog[oa]|nutricionista|fisioterapeuta|assistente|atendente|acolhimento|triagem|regulacao|ouvidoria|laboratorio|porteir[oa]|portaria|zelador[a]?|sindic[oa]|mecanic[oa]|eletricista|pedreiro|motorista|entregador[a]?|vendedor[a]?|gerente|chefe|gestor[a]?|diretor[a]?|coordenador[a]?|professor[a]?|secretari[oa]|tesoureir[oa]|financeiro|cozinheir[oa]|cuidador[a]?|estagiari[oa]|faxineir[oa])$/;
+      // (30/11, T9) cargo fora da lista, reconhecido pela terminação de quem faz ("padeiro", "bibliotecária", "escrevente",
+      // "embalador"): só vale se aparecer pelo menos duas vezes como sujeito logo antes do verbo.
+      var RE_AGENTE = /^[a-z]{3,}(?:eir[oa]|ari[oa]|ista|dor[a]?|tor[a]?|ente|ante|iao)$/;
+      var NAO_AGENTE = /^(?:dinheiro|primeir[oa]|terreiro|horario|calendario|formulario|armario|cenario|comentario|salario|diario|inventario|questionario|banheiro|chuveiro|parceir[oa]|cadeira|geladeira|torneira|maneira|carteira|bandeira|feira|freezer|computador|monitor|elevador|ventilador|liquidificador|setor|valor|interior|exterior|motor|cliente|paciente|doente|parente|presidente|gente|frente|corrente|semente|mente|ambiente|quente|resultante|restante|instante|bastante|amante|feijao|cartao|balcao|caminhao|pao|mao|chao|sabao|botao|portao|colchao|limao|algodao|regiao|reuniao|opiniao|uniao)$/;
+      var vezesAgente = {};
+      if (!globalThis.__semAgente) for (var j0 = 0; j0 + 2 < w.length; j0++) {
+        if (!/^[oa]$/i.test(w[j0]) || !inicioOracao(j0)) continue;
+        var p0 = norm(w[j0 + 1]);
+        if (RE_AGENTE.test(p0) && !NAO_AGENTE.test(p0) && verboEm(j0 + 2)) vezesAgente[p0] = (vezesAgente[p0] || 0) + 1;
+      }
+      // "o executor do contrato" em algum ponto do texto: o cargo é composto, fica com o modelo
+      for (var j1 = 0; j1 + 1 < w.length; j1++)
+        if (vezesAgente[norm(w[j1])] && /^(de|da|do|das|dos)$/i.test(w[j1 + 1])) vezesAgente[norm(w[j1])] = 0;
       for (var j = 0; j + 2 < w.length; j++) {
         if (!/^[oa]$/i.test(w[j]) || !inicioOracao(j)) continue;
         var pal = w[j + 1];
-        if (!RE_CARGO.test(norm(pal)) || !verboEm(j + 2)) continue;
+        if (!(RE_CARGO.test(norm(pal)) || vezesAgente[norm(pal)] >= 2) || !verboEm(j + 2)) continue;
         // "a técnica de enfermagem", "o médico da equipe": cargo composto, quem lê é o modelo
         if (!globalThis.__cargoComposto && /^(de|da|do|das|dos)$/i.test(w[j + 2] || "")) continue;
         // "a pilha que a enfermagem deixou": oração relativa, não é quem faz o passo
         if (!globalThis.__cargoRelativa && j > 0 && /^que$/i.test(w[j - 1])) continue;
         if (achados.some(function (x) { return norm(x.c) === norm(pal); })) continue;
-        achados.push({ v: pal, c: pal.charAt(0).toUpperCase() + pal.slice(1) });
+        achados.push({ v: pal, c: pal.charAt(0).toUpperCase() + pal.slice(1), cargo: true });
       }
     }
     return achados;
@@ -729,9 +742,11 @@
      frase vira frase nova, para não grudar no passo anterior. Só para quem já foi reconhecido como pessoa. */
   function quebrarAntesDePessoa(texto, gente, livre, modelo) {
     gente.forEach(function (n) {
-      var re = new RegExp(",\\s+((?:o|a|seu|dona|tia|tio)\\s+)?(" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")\\s+([a-zà-ÿ]+)", "g");
+      // (30/11, T9) "e, por último, a dona Neide liga": artigo E título juntos ("a dona", "o seu") também valem
+      var re = new RegExp(",\\s+((?:(?:o|a)\\s+)?(?:seu|dona|tia|tio)\\s+|(?:o|a)\\s+)?(" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")\\s+([a-zà-ÿ]+)", "g");
       texto = texto.replace(re, function (m0, art, nome, v) {
         if (DEPOIS_NAO_VERBO.test(v) || !livre.infinitivo(modelo, v)) return m0;
+        if (art && globalThis.__tituloVelho && /\s\S+\s+$/.test(art)) return m0;
         // (30/11) cap() tira o espaço: era "Omotorista", "AMarta" e a pessoa deixava de ser reconhecida
         return ". " + (art ? (globalThis.__artigoColado ? cap(art) : cap(art) + " ") : "") + nome + " " + v;
       });
@@ -750,6 +765,21 @@
     function ehInf(v) { var n = norm(v); return !!IRREG3[n] || (/(ar|er|ir|or)$/.test(n) && livre.infinitivo(modelo, v) === n); }
     // frase solta que é só oração relativa ("…da data. que foi determinada na reunião anterior.") sai inteira
     if (!DESL[1]) t = t.replace(/([.!?])\s+que\s[^.!?]*[.!?]/g, "$1");
+    // 23 (F1, falas dela, 30/11): abertura da fala — "Agora eu vou explicar para você o processo de…" — não é passo
+    if (!DESL[23]) t = t.replace(/(^|[.!?]\s+)(?:bom,?\s+|então,?\s+)?(?:agora,?\s+)?(?:eu\s+)?vou\s+(?:te\s+|lhe\s+)?(?:explicar|contar|falar|mostrar|descrever)\s[^.!?]*[.!?]\s*/gi, "$1");
+    // 24: "Ela se esconde debaixo da mesa" — "se" depois do sujeito é pronome, não condição ("ela se tiver" fica)
+    if (!DESL[24]) t = t.replace(/(?<![A-Za-zÀ-ÿ])(ela|ele|elas|eles)\s+se\s+(?![a-zà-ÿ]*(?:r|rem)(?![A-Za-zÀ-ÿ]))(?=[a-zà-ÿ])/gi, "$1 ");
+    // 26: "O Jorge, por sua vez, vai secar…" — o aposto atrapalha achar a pessoa
+    if (!DESL[26]) t = t.replace(/,\s*(?:por sua vez|por outro lado|também)\s*,\s*/gi, " ");
+    // 27: "Eu ou Jorge, a gente lava…" — quem faz é "a gente"
+    if (!DESL[27]) t = t.replace(/(^|[.!?]\s+)(?:eu ou (?:o |a )?[A-ZÀ-Ú][a-zà-ÿ]+|(?:o |a )?[A-ZÀ-Ú][a-zà-ÿ]+ ou eu),\s+(?=a gente|nós)/gi, "$1");
+    // 28: "Quem coleta são as técnicas de enfermagem" → "As técnicas de enfermagem coletam"
+    if (!DESL[28]) t = t.replace(/(^|[.!?]\s+)quem\s+([a-zà-ÿ]+[ae])\s+(são|é)\s+((?:os|as|o|a)\s+[^.,;!?]+)/gi, function (m0, p1, v, ser, quem) {
+      return livre.infinitivo(modelo, v) ? p1 + quem.charAt(0).toUpperCase() + quem.slice(1) + " " + v + (ser.toLowerCase() === "são" ? "m" : "") : m0; });
+    // 29: "vão ser analisadas" → "são analisadas" (passiva com ir)
+    if (!DESL[29]) t = t.replace(/(?<![A-Za-zÀ-ÿ])(vão|vai)\s+ser\s+(?=[a-zà-ÿ]+(?:ad|id)[oa]s?(?![A-Za-zÀ-ÿ]))/gi, function (m0, ir, pos, s) { return /(?:que|não)\s+$/i.test(s.slice(Math.max(0, pos - 5), pos)) ? m0 : /ão$/i.test(ir) ? "são " : "é "; });
+    // 25: "entra em contato se certificando de que…" — "se" antes de gerúndio é pronome
+    if (!DESL[25]) t = t.replace(/(?<![A-Za-zÀ-ÿ])se\s+(?=[a-zà-ÿ]{3,}ndo(?![A-Za-zÀ-ÿ]))/gi, "");
     // "é pesquisar. O local onde…" → "é pesquisar o local onde…" (antes de pôr maiúsculas)
     // (testado em 29/11: emendar "pesquisar. O local" não mudou as gravações e tirou 0,5 da validação cruzada; desligado)
     // (testado em 29/11: juntar toda frase que continua em minúscula piorou o R7-007; ficou só o caso do "que" acima)
@@ -785,6 +815,21 @@
     // discutindo…", "Isso dá um trabalho danado…", "Parece muita coisa mas é rapidinho" — não é passo nem decisão.
     if (!DESL[19] && /(?:^|[^A-Za-zÀ-ÿ])(?:eu|a gente|você|né|tá)(?![A-Za-zÀ-ÿ])/i.test(t))
       t = t.replace(/(^|[.!?]\s+)(?:(?:mas|e|aí|então),?\s+)?(?:geralmente|normalmente|não precisa|não adianta|isso (?:dá|evita|cansa|ajuda|é)|parece|a ideia (?:é|era)|nossa|tem gente que|é basicamente|é mais pra|assim ninguém)\b[^.!?]*[.!?]/gi, "$1");
+    // 20 (T9, 30/11): "Se a mancha saiu, … Agora, se a mancha não saiu, ela passa…", "Mas se a mensalidade tiver atrasada, …":
+    // depois de uma decisão, a frase que abre com "mas se"/"agora, se"/"já se" é o outro lado da mesma pergunta → "Senão, …".
+    // 21 (T9, 30/11): aposto entre vírgulas logo depois de quem faz — "o Marcos, que cuida da parte de materiais, separa o
+    // tecido" — sai; só quando depois da segunda vírgula vem verbo (senão o "que …" é o próprio passo: "pro farmacêutico, que confere").
+    if (!DESL[21]) t = t.replace(/(\s(?:o|a|seu|dona)\s+[A-Za-zÀ-ÿ]+),\s+que\s+[^,.;!?]+,\s+([a-zà-ÿ]+)(?=\s)/g, function (m0, quem, v) {
+      return !DEPOIS_NAO_VERBO.test(v) && livre.infinitivo(modelo, v) && !/(?:ar|er|ir)$/.test(v) ? quem + " " + v : m0;
+    });
+    // (testado em 30/11, T9: tirar o "se" de "confere se …" quando a pergunta vem na frase seguinte piorou T1-081 e T5-013; fora)
+    // "E se…" abre pergunta nova; e se a decisão anterior já era o lado "se não", o "mas se" também é pergunta nova.
+    if (!DESL[20]) t = t.replace(/(^|[.!?]\s+)(?:(?:mas|agora|já),?\s+)(?:quando|se)\s+([^,.!?]+),\s*/gi, function (m0, p1, cond, pos, s) {
+      var ant = s.slice(0, pos).match(/(?:^|[.!?]\s+|,\s*)(?:e\s+|aí,?\s+|então,?\s+)?se\s+(\S+)/gi);
+      if (!ant || /\sn[aã]o$/i.test(ant[ant.length - 1])) return m0;
+      if (globalThis.__r20neg && !/(?:^|\s)(?:não|nunca|nem)\s/i.test(" " + cond + " ")) return m0;
+      return p1 + "Senão, ";
+    });
     return t;
   }
   function semConversa(texto, livre, modelo, ent) {
@@ -875,7 +920,7 @@
     var extras = [], gente = pessoas(texto, livre, modelo);
     // quem a entrevista chamou ("mãe") é quem narra: não vira raia à parte
     if (narrador) gente = gente.filter(function (n) { return norm(n.c) !== norm(narrador); });
-    gente.forEach(function (n) { extras.push({ v: n.v, c: n.c }); });
+    gente.forEach(function (n) { extras.push(n.cargo ? { v: n.v, c: n.c, cargo: true } : { v: n.v, c: n.c }); });
     // quem narra também é raia quando age ao lado de outras pessoas ("eu peço…", "eu levo…")
     if (gente.length) {
       var euFaz = (texto.match(/(?:^|[\s.,;!?])eu\s+(?:me\s+|já\s+|não\s+|só\s+|também\s+)?[a-zà-ÿ]+/gi) || []).filter(function (m) { return livre.infinitivo(modelo, m.trim().split(/\s+/).pop()); }).length;

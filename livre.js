@@ -387,6 +387,8 @@
     if ((m = /^(.{3,})emos$/.exec(n))) return m[1] + "er";
     if ((m = /^(.{3,})imos$/.exec(n))) return m[1] + "ir";
     if ((m = /^(.{3,})ei$/.exec(n))) return m[1] + "ar";
+    if (n === "enxago") return "enxaguar";                         // grafia do Whisper (F1, 30/11)
+    if ((m = /^(.{3,})ejo$/.exec(n)) && !/^(desejo|manejo|almejo|festejo|planejo|despejo|bocejo|cortejo|gracejo|lampejo|arejo|vejo|azulejo|ensejo)$/.test(n)) return m[1] + "eger";  // protejo, elejo
     if ((m = /^(.{3,})o$/.exec(n)) && !/(ado|ido|ndo|mento|cao)$/.test(n)) return m[1] + "ar";
     return null;
   }
@@ -432,6 +434,8 @@
     while (ids.length > 1 && ((/^[A-ZÀ-Ú][a-zà-ÿ]{2,}$/.test(toks[ids[0]].t) && !infinitivo(modelo, toks[ids[0]].t) && infinitivo(modelo, toks[ids[1]].t)))) ids.shift();
     // locução curta antes do sujeito: "De carro ela anda pelo Eixinho" -> "Andar de carro pelo Eixinho"
     for (var q0 = 1; q0 <= 3 && q0 < ids.length - 1; q0++) {
+      // (F1, 30/11) "eu libero ela para ver", "vou encaminhar ele para escola": o pronome é objeto e "para" não é o verbo parar
+      if (!raiz.__paraVerbo && (/^(para|pra)$/.test(toks[ids[q0 + 1]].n) || ids.slice(0, q0).some(function (x) { return infinitivo(modelo, toks[x].t); }))) continue;
       if (/^(ela|ele|elas|eles|eu|nos)$/.test(toks[ids[q0]].n) && infinitivo(modelo, toks[ids[q0 + 1]].t)) {
         ids = [ids[q0 + 1]].concat(ids.slice(0, q0), ids.slice(q0 + 2));
         if (/^[A-ZÀ-Ú][a-zà-ÿ]+$/.test(toks[ids[1]].t)) var minus = ids[1];
@@ -696,7 +700,16 @@
     }
     var men = lex.mencoes(toks), menTag = toks.map(function () { return "O"; });
     men.forEach(function (m) { for (var x = m.i; x < m.j; x++) menTag[x] = (x === m.i ? "B" : "I") + (m.conhecido ? "" : "?"); });
-    var fixos = tracosFixos(toks, info, menTag, modelo.verbos);
+    /* (30/11, T9) cargo ou setor com minúscula que já se sabe ser quem faz ("o acolhimento registra"): o classificador vê
+       a palavra como um nome desconhecido. Sem isso, palavra comum no treino como lugar ("passa no acolhimento") apagava a
+       frase inteira. */
+    var toksF = toks;
+    if (extras && !raiz.__semAtorNeutro) {
+      var cargo = {};
+      extras.forEach(function (e) { if (e.cargo) cargo[tokens(e.v)[0].n] = 1; });
+      toksF = toks.map(function (k, i) { return cargo[k.n] && menTag[i] !== "O" ? { t: "Fulano", n: "<ator>", s: k.s, e: k.e } : k; });
+    }
+    var fixos = tracosFixos(toksF, info, menTag, modelo.verbos);
     return { toks: toks, info: info, men: men, fixos: fixos };
   }
 
