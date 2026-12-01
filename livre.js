@@ -983,6 +983,28 @@
         for (var xr = 1; xr < u.idx.length - 1; xr++) if (/^(e|,)$/.test(toks[u.idx[xr]].n) && verboP1(modelo, toks, u.idx[xr + 1], true)) { aparar(u, u.idx[xr + 1]); return; }
       });
     }
+    /* (01/12, vídeo) frase inteira pulada que começa por quem faz e o verbo logo depois: "A técnica de enfermagem coleta o
+       exame." ("coleta" também é substantivo e o classificador deixou a frase toda de fora) */
+    if (!opc.tags && nP1 < 2 && !raiz.__semFrasePulada) {
+      var cob8 = {}, novas8 = [];
+      us.forEach(function (u) { u.idx.forEach(function (x) { cob8[x] = 1; }); });
+      P.men.forEach(function (mm) {
+        if (!mm.conhecido) return;
+        var ini = mm.i;
+        if (toks[ini - 1] && /^(o|a|os|as)$/.test(toks[ini - 1].n)) ini--;
+        var antes = toks[ini - 1];
+        if (antes && !/^[.;!?:]$/.test(antes.t) && antes.t !== String.fromCharCode(10) && !/^(depois|entao|ai|primeiro|em seguida)$/.test(antes.n)) return;
+        var v = toks[mm.j];
+        if (!v || /(ar|er|ir|ndo|ado|ido|ada|ida|ados|idos|adas|idas|cao|coes|mento|mentos)$/.test(v.n) || !(modelo.verbos[v.n] || infinitivo(modelo, v.t))) return;
+        var fim = mm.j + 1;
+        while (fim < toks.length && !/^[.;!?\n]$/.test(toks[fim].t)) fim++;
+        if (fim - mm.j < 2) return;
+        for (var x = ini; x < fim; x++) if (cob8[x]) return;
+        var ids = []; for (var y = ini; y < fim; y++) { ids.push(y); cob8[y] = 1; }
+        novas8.push(refazU({ k: "TAR", recuperado: true }, ids));
+      });
+      if (novas8.length) us = us.concat(novas8).sort(function (a, b) { return a.i - b.i; });
+    }
     if (!opc.tags && nP1 >= 2) {
       var temMen = function (a, b) { return P.men.some(function (mm) { return mm.i >= a && mm.i < b; }); };
       // "Qdo chego na academia deixo minhas coisas…", "Nos exercícios com halteres pego os pesos…": o passo começa no verbo de quem escreve

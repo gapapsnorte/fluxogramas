@@ -146,7 +146,8 @@
       if (D.f[baixa] || D.f[w] || variante(D, baixa) || existeVero(w)) continue;
       if ((opcoes.conhecida || verboConhecido)(w)) continue;
       var radical = /^(.{5,}?)(ando|endo|indo|ados?|adas?|idos?|idas?|ou|am|em|a|e|o)$/.exec(semAcento(w));
-      if (radical && C.prefixos[radical[1]]) continue;
+      var comAcento = C.porSem[semAcento(w)];                                    // "laboratorio" → "laboratório" não some pela família
+      if (radical && C.prefixos[radical[1]] && !(comAcento && comAcento !== baixa)) continue;
       var sug = ja[baixa] || (ja[baixa] = candidatos(C, w));
       if (!sug.length) continue;
       if (/^[A-ZÀ-Ý]/.test(w)) sug = sug.map(function (s) { return s.charAt(0).toUpperCase() + s.slice(1); });
