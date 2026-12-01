@@ -560,6 +560,8 @@
       // (30/11) lista geral de cargos e setores comuns; a de 29/11 tinha só os cinco dos textos do GPT.
       var RE_CARGO = globalThis.__cargosVelhos ? /^(?:supervisor[a]?|logistica|comissao|escalista|almoxarife)$/ :
         /^(?:supervisor[a]?|logistica|comissao|escalista|almoxarife|almoxarifado|enfermeir[oa]|enfermagem|medic[oa]|dentista|farmaceutic[oa]|farmacia|psicolog[oa]|nutricionista|fisioterapeuta|assistente|atendente|acolhimento|triagem|regulacao|ouvidoria|laboratorio|porteir[oa]|portaria|zelador[a]?|sindic[oa]|mecanic[oa]|eletricista|pedreiro|motorista|entregador[a]?|vendedor[a]?|gerente|chefe|gestor[a]?|diretor[a]?|coordenador[a]?|professor[a]?|secretari[oa]|tesoureir[oa]|financeiro|cozinheir[oa]|cuidador[a]?|estagiari[oa]|faxineir[oa])$/;
+      // 42 (F1, 01/12): quem age também pode não ser gente — "a IA identifica", "o CI verifica", "o robô manda"
+      var RE_MAQUINA = (globalThis.__desligarFala || {})[42] ? /^$/ : /^(?:ia|ci|robo|bot|chatbot)$/;
       // (30/11, T9) cargo fora da lista, reconhecido pela terminação de quem faz ("padeiro", "bibliotecária", "escrevente",
       // "embalador"): só vale se aparecer pelo menos duas vezes como sujeito logo antes do verbo.
       var RE_AGENTE = /^[a-z]{3,}(?:eir[oa]|ari[oa]|ista|dor[a]?|tor[a]?|ente|ante|iao)$/;
@@ -576,7 +578,7 @@
       for (var j = 0; j + 2 < w.length; j++) {
         if (!/^[oa]$/i.test(w[j]) || !inicioOracao(j)) continue;
         var pal = w[j + 1];
-        if (!(RE_CARGO.test(norm(pal)) || vezesAgente[norm(pal)] >= 2) || !verboEm(j + 2)) continue;
+        if (!(RE_CARGO.test(norm(pal)) || RE_MAQUINA.test(norm(pal)) || vezesAgente[norm(pal)] >= 2) || !verboEm(j + 2)) continue;
         // "a técnica de enfermagem", "o médico da equipe": cargo composto, quem lê é o modelo
         if (!globalThis.__cargoComposto && /^(de|da|do|das|dos)$/i.test(w[j + 2] || "")) continue;
         // "a pilha que a enfermagem deixou": oração relativa, não é quem faz o passo
@@ -830,6 +832,73 @@
       if (globalThis.__r20neg && !/(?:^|\s)(?:não|nunca|nem)\s/i.test(" " + cond + " ")) return m0;
       return p1 + "Senão, ";
     });
+    return falaDela(t, livre, modelo, DESL, ehInf);
+  }
+  /* Rodada F1 (01/12/2026): erros vistos nas falas dela gravadas no app (vaga de internos, casamento, louça, teste do
+     pezinho, software com IA). Cada regra se desliga por __desligarFala[n]. */
+  function partInf(p, ehInf) {      // "guardadas" → "guardar", "recebidos" → "receber"
+    var m = /^([a-zà-ÿ]+)(ad|id)[oa]s?$/i.exec(p); if (!m) return "";
+    if (m[2].toLowerCase() === "ad") return ehInf(m[1] + "ar") ? (m[1] + "ar").toLowerCase() : "";
+    return ehInf(m[1] + "er") ? (m[1] + "er").toLowerCase() : ehInf(m[1] + "ir") ? (m[1] + "ir").toLowerCase() : "";
+  }
+  function primeira(v) { var n = norm(v); return { ir: "vou", ter: "tenho", fazer: "faço", ver: "vejo", pôr: "ponho", por: "ponho", dar: "dou", trazer: "trago", dizer: "digo", ler: "leio", pedir: "peço" }[n] || v.replace(/(ar|er|ir)$/i, "o"); }
+  function falaDela(t, livre, modelo, DESL, ehInf) {
+    var falado = /(?:^|[^A-Za-zÀ-ÿ])(?:eu|a gente|você|né|tá|nós)(?![A-Za-zÀ-ÿ])/i.test(t);
+    // 43 (Y2, 01/12): conversa de vídeo — "Eu sou a Flávia", "meu nome é…", "se inscreva no canal", "o link está na
+    // descrição", "no vídeo de hoje…", "deixe seu like" — a frase inteira sai
+    if (!DESL[43]) t = t.replace(/(^|[.!?]\s+)[^.!?]*(?:\b(?:eu sou (?:a|o) [A-ZÀ-Ý]|meu nome é|me chamo)|inscrev[ae]|inscrição no canal|sininho|\blike\b|curtir o vídeo|descrição (?:do|deste|desse) vídeo|link na descrição|aqui na descrição|(?:no|neste|nesse|do) vídeo de hoje|(?:neste|nesse) vídeo|(?:meu|nosso|do|no) canal\b)[^.!?]*[.!?]/gi, "$1");
+    // 46 (Y2): "Hoje eu vou te ensinar…", "preciso te mostrar o que acontece…" — quem fala anunciando o que vai mostrar
+    if (!DESL[46]) t = t.replace(/(^|[.!?]\s+)[^.!?]*\b(?:vou|vamos|preciso|quero)\s+(?:te|lhe|vos|para você|pra você|pra vocês|para vocês)\s+(?:mostrar|ensinar|explicar|falar|contar|dar)\b[^.!?]*[.!?]/gi, "$1");
+    // 47: (testado em 01/12: "você vai clicar" → "você clica" ajudou F1 mas piorou Y2-004/009/012; tirada)
+    // 44 (Y2, 01/12): pergunta retórica com palavra interrogativa — "Será que eu estou fazendo direito?", "Como é que
+    // funciona?", "…e depois faz o que com isso?" — não é decisão. Pergunta de sim/não ("O paciente tem febre?") fica.
+    if (!DESL[44]) t = t.replace(/(^|[.!?]\s+)(?:(?:e|mas|aí|então|tá|bom),?\s+)?[^.!?]*(?:\b(?:será que|como|qual|quais|quanto|quantos|quantas|onde|por que|porque|quem|quando|o que)\b|\bque\s+(?:tipo|horas)\b)[^.!?]*\?/gi, function (m0, p1, pos) { return pos === 0 || /\bou não\?$/i.test(m0) ? m0 : p1; });      // a 1ª frase pode ser o título ("Como é que eu faço…?")
+    // 30: (testado em 01/12: "Eu quero explicar…" já sai pela RE_ABERTURA; regra tirada)
+    // 31: (testado em 01/12: "O processo começa identificando…" → "A gente identifica…" não mudou nenhuma nota; tirada)
+    // 32: frase de justificativa ou gosto na fala — "Isso porque a gente precisa do espaço…", "Eu gosto de frio, por isso…"
+    if (!DESL[32] && falado) t = t.replace(/(^|[.!?]\s+)(?:(?:mas|e|aí|então),?\s+)?(?:(?:isso\s+)?(?:porque|pois)\s|(?:eu|a gente|nós)\s+(?:gosto|gosta|gostamos|prefiro|preferimos)\s)[^.!?]*[.!?]/gi, "$1");
+    // 33: finalidade de quem narra — ", para que a gente possa ter menos trabalho" — não é passo
+    if (!DESL[33] && falado) t = t.replace(/,?\s+(?:para|pra)\s+que\s+(?:a gente|eu|nós)\s+(?:possa|possamos|consiga|consigamos|tenha|tenhamos)\s[^.!?]*(?=[.!?]|$)/gi, "");
+    // 34: "passo a transcrição para a IA e ela identifica as demandas" — quem recebeu passa a agir: vira frase nova com o
+    // nome no lugar do pronome ("A IA identifica…"). Só na entrega ("para/pro/pra o X"); "e ele fica" não é passo.
+    // (testado: separar todo "e ela <verbo>" piorou T1-006 e T7-007)
+    if (!DESL[34]) t = t.replace(/(\s(?:para|pra|pro)\s+(o|a)\s+([A-Za-zÀ-ÿ]{2,}))\s+e\s+(?:ela|ele)\s+(?:também\s+|já\s+)?([a-zà-ÿ]+)(?=[\s,.;!?])/g, function (m0, antes, art, quem, v) {
+      if (DEPOIS_NAO_VERBO.test(v) || !livre.infinitivo(modelo, v) || /(?:ar|er|ir)$/.test(v) || /^(?:fica|está|esta|é|tem|vai|pode)$/i.test(v)) return m0;
+      return antes + ". " + cap(art) + " " + quem + " " + v;
+    });
+    // 35: "tem uma outra IA que revisa", "tem um porteiro que confere" → "A IA revisa", "O porteiro confere"
+    if (!DESL[35]) t = t.replace(/(^|[.!?,]\s+|\se\s+)(?:aí\s+|e\s+)?(?:(?:na|no)\s+[^.!?,]{2,30}?\s+)?tem\s+(um|uma)\s+(?:outr[oa]\s+)?([A-Za-zÀ-ÿ]+)\s+que\s+(?:vai\s+)?([a-zà-ÿ]+)(?=[\s,.;!?])/gi, function (m0, p1, art, quem, v) {
+      if (DEPOIS_NAO_VERBO.test(v) || !livre.infinitivo(modelo, v)) return m0;
+      return p1 + (/[.!?]\s+$|^$/.test(p1) ? cap(art === "um" ? "o" : "a") : (art.toLowerCase() === "um" ? "o" : "a")) + " " + quem + " " + (/(?:ar|er|ir)$/.test(v) ? presente3(v) : v);
+    });
+    // 36: Whisper recomeçando a frase — "Eu passo E aí, como ela foi transcrita, eu passo a transcrição…": o pedaço antes
+    // do "E aí" maiúsculo some quando o mesmo verbo volta logo depois
+    if (!DESL[36]) t = t.replace(/(^|[.!?]\s+)((?:[Ee]u|[Aa] gente|[Nn]ós)\s+([a-zà-ÿ]+))\s+E\s+(?:aí|ai|daí),?\s+([^.!?]*)/g, function (m0, p1, frag, v, resto) {
+      return new RegExp("(?:^|\\s)" + v + "(?![A-Za-zÀ-ÿ])", "i").test(resto) ? p1 + cap(resto) : m0;
+    });
+    // 37: lista de etapas na mesma frase — "Eu começo a lavar os talheres, depois eu passo para pires e copos, depois para
+    // pratos maiores e por último panelas": cada item vira um passo com o mesmo verbo
+    if (!DESL[37]) t = t.replace(/(^|[.!?]\s+)((?:eu|a gente|nós)\s+)(?:começo|começa|começamos)\s+(?:a|por)\s+([a-zà-ÿ]+r)\s+([^.!?]*?,\s*depois\s[^.!?]*)([.!?]|$)/gi, function (m0, p1, suj, v, resto, fim) {
+      if (!ehInf(v)) return m0;
+      var pedacos = resto.split(/,\s*depois\s+(?:(?:eu|a gente|nós)\s+)?(?:(?:passo|passa|passamos|vou|vai|vamos)\s+)?(?:(?:para|pra|pro)\s+)?|,?\s+e\s+por\s+último\s+|,\s*por\s+último\s+/i).filter(function (x) { return x.trim(); });
+      if (pedacos.length < 2) return m0;
+      var eu = /^eu/i.test(suj), forma = eu ? primeira(v.toLowerCase()) : presente3(v.toLowerCase());
+      return p1 + pedacos.map(function (x, i) { return (i ? "Depois, " + suj.toLowerCase().trim() : cap(suj.toLowerCase())) + " " + forma + " " + x.trim().replace(/,$/, ""); }).join(". ") + (fim || ".");
+    });
+    // 40: "Nas semanas seguintes, o coordenador…" — marca de tempo no começo da frase virava decisão: é "Depois,"
+    if (!DESL[40]) t = t.replace(/(^|[.!?]\s+)(?:e\s+)?(?:n[oa]s?|em|nos)\s+(?:(?:dias|semanas|meses|anos|horas|dia|semana|mês|ano)\s+(?:seguintes?|depois|após|subsequentes?)|(?:próxim[oa]s?|seguintes?)\s+(?:dias|semanas|meses|dia|semana|mês))\s*,\s*/gi, "$1Depois, ");
+    // 41: (testado em 01/12: ", a escola vai homologar" → frase nova não mudou nenhuma nota; tirada)
+    // 38: decisão sem "se" — "As louças que estão secas serão guardadas. As que não estiverem secas precisam ser secadas e
+    // só aí guardadas." → "Se as louças estiverem secas, guarda as louças. Senão, seca as louças. Aí guarda as louças."
+    if (!DESL[38]) {
+      var RE_A = /(^|[.!?]\s+)(Os|As)\s+([^.!?]{2,40}?)\s+que\s+(?:estão|estiverem|estejam|ficarem|forem)\s+([a-zà-ÿ]+)\s+(?:serão|são|vão ser|precisam ser|devem ser|ficam)\s+(?:imediatamente\s+|logo\s+|já\s+|direto\s+)?([a-zà-ÿ]+)([^.!?]*)[.!?]\s*(Os|As)\s+que\s+não\s+(?:estão|estiverem|estejam|ficarem|forem)\s+\4\s+(?:serão|são|vão ser|precisam ser|devem ser)\s+([a-zà-ÿ]+)(?:\s+e\s+(?:só\s+aí|só\s+então|depois|então|aí)\s+([a-zà-ÿ]+))?([^.!?]*)([.!?]|$)/gi;
+      t = t.replace(RE_A, function (m0, p1, art, coisa, estado, part1, resto1, art2, part2, part3, resto2, fim) {
+        var v1 = partInf(part1, ehInf), v2 = partInf(part2, ehInf), v3 = part3 ? partInf(part3, ehInf) : "";
+        if (!v1 || !v2 || (part3 && !v3)) return m0;
+        var obj = art.toLowerCase() + " " + coisa;
+        return p1 + "Se " + obj + " estiverem " + estado + ", " + presente3(v1) + " " + obj + resto1 + ". Senão, " + presente3(v2) + " " + obj + (v3 ? ". Aí " + presente3(v3) + " " + obj : "") + resto2 + (fim || ".");
+      });
+    }
     return t;
   }
   function semConversa(texto, livre, modelo, ent) {
@@ -888,6 +957,9 @@
       if (/^[A-ZÀ-Ý][a-zà-ÿ]{2,}$/.test(n) && !NAO_PESSOA.test(norm(n)) && !TITULO.test(norm(n)) && !livre.infinitivo(modelo, n) && i > 0) {
         // nome no meio da frase (não a primeira palavra, que pode ser só maiúscula de começo)
         var ant = partes[i - 2] || "";
+        // 39 (F1, 01/12): "o motorista do hospital de Sobradinho passa… Ele também passa": nome depois de de/em é lugar
+        if (!(globalThis.__desligarFala || {})[39] && (/^(de|do|da|dos|das|em|no|na|nos|nas)$/i.test(ant) || /^[A-ZÀ-Ý]/.test(ant) && /^(de|do|da|em|no|na)$/i.test(partes[i - 4] || ""))) continue;      // "em Planal Tin"
+        // 45: (testado em 01/12: nome de site e "X do Y" fora da troca de pronome — não mudou nada / piorou T1-055; tirada)
         if (!/[.!?]$/.test(ant) && !/\n/.test(partes[i - 1] || "")) ultimo = n;
         else if (/^(seu|dona|tia|tio)$/i.test(ant.replace(/[^A-Za-zÀ-ÿ]/g, ""))) ultimo = n;
       }
@@ -939,6 +1011,7 @@
     var o = {
       extras: extras.length ? extras : null,
       narrador: narrador || null,
+      falaLonga: modelo !== modeloTodo,      // lido com o modelo de entrevista (o texto limpo já não parece fala longa)
       palavras: proprias.length ? function (nome) { var l = new Leitor({ palavras: proprias, setores: [] }), t = l.tipoDe(nome); return t === "tarefa" ? null : t; } : null
     };
     if (extraOpc) for (var c in extraOpc) o[c] = extraOpc[c];      // só para os testes de diagnóstico

@@ -222,12 +222,14 @@
   /* busca em feixe: guarda as K melhores sequências de etiquetas (K = modelo.feixe, padrão 4; 1 = palavra a palavra) */
   function etiquetar(modelo, fixos, K) {
     K = K || modelo.feixe || 1;
+    var lim = raiz.__limiarPasso != null ? raiz.__limiarPasso : (modelo.limiarPasso || 0);
     var feixe = [{ s: 0, t1: "<I>", t2: "<I>", seq: null }];
     for (var i = 0; i < fixos.length; i++) {
       var novos = [], cache = {};
       feixe.forEach(function (h) {
         var chave = h.t1 + "|" + h.t2, sc = cache[chave] || (cache[chave] = pontuar(modelo.W, tracos(fixos, i, h.t1, h.t2), TAGS.length));
-        for (var c = 0; c < TAGS.length; c++) if (permitido(TAGS[c], h.t1)) novos.push({ s: h.s + sc[c], t1: TAGS[c], t2: h.t1, seq: { t: TAGS[c], ant: h.seq } });
+        // limiar de confiança (experimento de 01/12/2026): abrir um passo ("B-TAR") custa `lim` pontos; 0 = como sempre foi
+        for (var c = 0; c < TAGS.length; c++) if (permitido(TAGS[c], h.t1)) novos.push({ s: h.s + sc[c] - (lim && TAGS[c] === "B-TAR" ? lim : 0), t1: TAGS[c], t2: h.t1, seq: { t: TAGS[c], ant: h.seq } });
       });
       novos.sort(function (a, b) { return b.s - a.s; });
       // uma hipótese por par de etiquetas finais basta
@@ -419,14 +421,30 @@
     return null;
   }
   var CONECTORES = /^(e|que|entao|depois|disso|seguida|em|apos|isso|inicialmente|primeiramente|primeiro|posteriormente|logo|ato|continuo|por|fim|ultimo|ai|dai|tambem|a|o|os|as|ja|finalmente|na|sequencia|seguir|uma|vez|novamente|so|entao,|enfim|feito|isto|assim|aqui|agora|tipo|ne|bom|gente|voce|voces|nos|eu|a gente|gente|ela|ele|elas|eles)$/;
+  /* (01/12/2026, análise de erros da montagem) substantivo/adjetivo que o dicionário confunde com forma de verbo:
+     "pública" (publica), "análise" (analise), "número" (numero): acento antes das duas últimas letras não é de verbo conjugado
+     que apareça em processo. Desliga com globalThis.__desligarNome[1]. */
+  function acentoDeNome(t) {
+    if ((raiz.__desligarNome || {})[1]) return false;
+    // "enxágua", "reúne", "revê", "extraí-las" são verbo: o acento de nome fica a mais de três letras do fim (pública, análise, número, técnica)
+    var p = String(t).replace(/-(se|o|a|os|as|lo|la|los|las|lhe|lhes)$/i, ""), m = /[áéíóúâêôÁÉÍÓÚÂÊÔ]/.exec(p);
+    // proparoxítona: duas vogais (sílabas) depois da acentuada, sem contar o "u" de "gu"/"qu" ("enxágua") — "saímos", "reúne" têm uma só
+    return !!m && (p.slice(m.index + 1).replace(/([gq])u/gi, "$1").match(/[aeiouáéíóúâêôãõ]/gi) || []).length >= 2;
+  }
+  function infNome(mo, pal) { return acentoDeNome(pal) ? null : infinitivo(mo, pal); }
+  var RE_AUX_SUJ =/^(é|são|será|serão|foi|foram|deve|devem|deverá|deverão|pode|podem|poderá|poderão|precisa|precisam)$/i;
   function nomeTarefa(modelo, toks, u, tirar) {
     var ids = u.idx.filter(function (x) { return !tirar[x] && toks[x].t !== "\t"; });
+    // dentro desta função, "infinitivo" não aceita palavra com acento de nome (infNome)
+    var DN = raiz.__desligarNome || {}, infinitivo = infNome;
     // tira conectores e pontuação do começo
     while (ids.length && (CONECTORES.test(toks[ids[0]].n) || /^[^\wÀ-ÿ]$/.test(toks[ids[0]].t))) {
       // "a"/"o" antes de substantivo não é conector: só tira se o seguinte for verbo
       var n0 = toks[ids[0]].n;
       if (n0 === "a" && ids[1] != null && toks[ids[1]].n === "gente") { ids.shift(); ids.shift(); continue; }
       if (/^(a|o|os|as)$/.test(n0) && !(ids[1] != null && infinitivo(modelo, toks[ids[1]].t))) break;
+      // "o documento é devolvido", "O processo será classificado": artigo + substantivo sujeito (o verbo vem depois), não pronome + verbo
+      if (!DN[2] && /^(a|o|os|as)$/.test(n0) && ids[2] != null && RE_AUX_SUJ.test(toks[ids[2]].t)) break;
       if (/^(e|que)$/.test(n0) && ids.length < 2) break;
       ids.shift();
     }
@@ -479,6 +497,7 @@
       for (var qv = 1; qv < ids.length && qv <= 34; qv++) {
         var kq = toks[ids[qv]], nq = kq.n, aq = toks[ids[qv] - 1] ? toks[ids[qv] - 1].n : "";
         if (!/^[a-zà-ÿ]/i.test(kq.t)) continue;
+        if (acentoDeNome(kq.t) && !futuroInf(kq)) continue;
         if (/^(o|a|os|as|um|uma|de|do|da|dos|das|no|na|nos|nas|ao|aos|para|por|pelo|pela|com|em|sua|seu|este|esta|esse|essa)$/.test(aq) && !DEVER[nq]) continue;
         if (DEVER[nq] || /^(é|são|será|serão|foi|foram)$/i.test(kq.t) || futuroInf(kq) ||
             (modelo.verbos[nq] && modelo.verbos[nq] !== nq && !/(cao|coes|mento|mentos|dade|dades|s|ado|ada|ido|ida)$/.test(nq)) ||
@@ -503,12 +522,17 @@
     // item de lista dito com substantivo: "Realização de medidas…", "Orientação do preparo…", "Emissão de recibo" -> "Realizar medidas…"
     if (!u.p1 && !infForcado && ids.length > 1 && u.iniLinha) {
       var nomV = nominal(modelo, toks[ids[0]].n), segN = toks[ids[1]].n;
-      if (nomV && /^(de|do|da|dos|das|e|com|a|ao|aos|para|em|no|na)$/.test(segN)) {
+      // "Organização da sociedade civil será notificada…", "Análise do relatório consistirá…": o substantivo é sujeito de um verbo que vem depois
+      // (só com passiva: "Dispensação dos medicamentos deve ocorrer…" continua "Dispensar os medicamentos")
+      var temVerboDepois = !DN[3] && ids.slice(2).some(function (x, q) { var px = toks[ids[q + 3]]; return /^(é|são|será|serão|foi|foram)$/i.test(toks[x].t) && px && /(ado|ada|ados|adas|ido|ida|idos|idas|feito|feita|feitos|feitas)$/.test(px.n); });
+      if (nomV && !temVerboDepois && /^(de|do|da|dos|das|e|com|a|ao|aos|para|em|no|na)$/.test(segN)) {
         infForcado = nomV;
         if (/^(do|da|dos|das)$/.test(segN)) subst[ids[1]] = segN.slice(1); else if (segN === "de") subst[ids[1]] = "";
       }
     }
     var primeiro = toks[ids[0]], inf = infForcado || infinitivo(modelo, primeiro.t);
+    // "Para internação psiquiátrica…", "Para fins do disposto…": preposição, não o verbo parar
+    if (!infForcado && !DN[4] && /^(para|pra)$/.test(primeiro.n) && !(ids[1] != null && /^(de|o|a|os|as|tudo)$/.test(toks[ids[1]].n))) inf = null;
     var doPalpite = false;
     if (!inf && (u.p1 || u.recuperado || /(enho|onho|aio|uo|ijo)$/.test(primeiro.n) || (/[ei]co$/.test(primeiro.n) && /ç/i.test(primeiro.t)))) { inf = palpiteP1(primeiro.n, primeiro.t); doPalpite = true; }
     if (inf && !doPalpite && /ç/i.test(primeiro.t) && /car$/.test(inf)) inf = inf.slice(0, -3) + "çar";
@@ -543,6 +567,8 @@
   var INICIO_DECISAO = /^(verifico|verificamos|confiro|conferimos|vejo|vemos|checo|olho|avalio|analiso|pesquiso|consulto|verifica|verificar|verificado|verifique|avalia|avaliar|avaliado|confere|conferir|conferido|confira|analisa|analisar|checa|checar|observa|observar|identifica|identificar|consulta|consultar|ve|ver|olha|olhar|pergunta|perguntar|questiona|define|definir|decide|decidir|sera|e|caso|se|quando|havendo|houver|em|na|no|hipotese|de|ainda|entao|depois|apos|isso|seguida|a|o|e|que|ai|dai|vendo|tem|existe)$/;
   function nomeDecisao(toks, u, tirar) {
     var ids = u.idx.filter(function (x) { return !tirar[x] && toks[x].t !== "\t"; });
+    // "confiro se tem todos os itens" lido como pergunta (01/12/2026): a pergunta é o que vem depois do "se"
+    if (u._aposSe != null) { var dep = u.idx.filter(function (x) { return x > u._aposSe && toks[x].t !== "\t"; }); if (dep.length) ids = dep; }
     var c = 0;
     while (ids.length > 2 && (INICIO_DECISAO.test(toks[ids[0]].n) || /^[^\wÀ-ÿ]$/.test(toks[ids[0]].t)) && c < 6) {
       if (toks[ids[0]].n === "tem" || toks[ids[0]].n === "existe") break;
@@ -809,6 +835,9 @@
       var a = us[ui2 - 1], sep = toks[u.i - 1] ? toks[u.i - 1].n : "";
       if (!/^(TAR|FIM|VOL)$/.test(a.k) || info[a.j - 1].frase !== info[u.i].frase || !/^(,|e|ou)$/.test(sep)) return true;
       if (/^fim$|^encerr|^arquiv|^finaliz/.test(toks[u.i].n)) return true;
+      // (01/12/2026) "…e o processo se encerra", "…e o fluxo recomeça na consolidação": fim/volta com verbo é oração inteira,
+      // não complemento do passo anterior. Sem isto o ramo ficava sem fim e os passos seguintes caíam dentro dele.
+      if (!(raiz.__desligarMont || {})[1] && u.k !== "TAR" && u.idx.some(function (x) { var w = toks[x].n; return w.length > 3 && !/(cao|coes|mento|mentos|dade)$/.test(w) && (modelo.verbos[w] || IRREG[w]) && !/^(o|a|os|as|um|uma)$/.test(toks[x - 1] ? toks[x - 1].n : ""); })) return true;
       // só quando o pedaço começa como nome ("o carregador", "principalmente o computador", "nas pontas", "filhos das pessoas"); verbo desconhecido fica
       var n0f = toks[u.i].n, n1f = toks[u.i + 1] ? toks[u.i + 1].n : "";
       var comecaNome = /^(o|a|os|as|um|uma|uns|umas|no|na|nos|nas|do|da|dos|das|inclusive|tambem|alem)$/.test(n0f) || /mente$/.test(n0f) ||
@@ -1290,7 +1319,48 @@
       return s;
     }
     var NARR = "\u0001quem escreve", narrPl = false, narrUsado = false;
+    // (só medição) globalThis.__desligarMont[2]: descarta as unidades "recuperadas" pelas regras (as que o etiquetador não marcou)
+    if ((raiz.__desligarMont || {})[2]) us = us.filter(function (u) { return !u.recuperado; });
     us.forEach(function (u) { u.iniLinha = !!(info[u.i].ini || info[u.i].L.marcador); });
+    /* 01/12/2026: "confiro se tem todos os itens… se tiver tudo, …" — o passo "checar se X" seguido da resposta É a pergunta.
+       Antes saía a tarefa "Conferir se tem…" e, logo depois, uma decisão solta tirada da resposta ("Tem tudo?").
+       [3] a unidade seguinte é resposta (RAM); [4] a seguinte é "se/caso/quando…" lida como decisão e retoma a pergunta:
+       ela passa a ser a resposta. Desliga com globalThis.__desligarMont[3] / [4]. */
+    var ehFalaLonga = !!opc._ent || !!opc.falaLonga || falaLonga(texto);      // texto.js já chega aqui com o modelo de entrevista, sem opc._ent
+    var CHECAR = /^(ver|olhar|conferir|perguntar|checar|verificar|confirmar|avaliar|saber|dizer|decidir|espiar|testar|analisar|observar|examinar|consultar|questionar|descobrir|vejo|ve|vi|viu|vemos|olho|confiro|pergunto|sei)$/;
+    us.forEach(function (u, ui) {
+      var DM = raiz.__desligarMont || {}, prox = us[ui + 1];
+      // só na fala longa (opc._ent): na prosa escrita o gabarito quer a tarefa "Verificar…" e a decisão separadas
+      if (u.k !== "TAR" || !prox || opc.tags || (!ehFalaLonga && !DM[5])) return;
+      var ps = -1;
+      for (var a = 1; a < u.idx.length - 1 && ps < 0; a++) {
+        var x = u.idx[a];
+        if (toks[x].n !== "se" || (toks[x - 1] && toks[x - 1].t === "-")) continue;
+        for (var b = a - 1; b >= 0 && b >= a - 6; b--) {
+          var w = toks[u.idx[b]].n, inf = CHECAR.test(w) ? w : (infinitivo(modelo, w) || "");
+          if (CHECAR.test(norm(inf))) { ps = x; break; }
+        }
+      }
+      if (ps < 0) return;
+      var depois = u.idx.filter(function (x) { return x > ps; }).map(function (x) { return toks[x].t; }).join(" ");
+      if (!DM[3] && prox.k === "RAM") { u.k = "DEC"; u._aposSe = ps; return; }
+      if (!DM[4] && prox.k === "DEC" && /^(se|caso|quando)$/.test(toks[prox.i].n) && prox.frase <= u.fraseFim + 2 && (retoma(prox.texto, depois) || (prox.idx.length <= 5 && prox.frase <= u.fraseFim + 1))) { u.k = "DEC"; u._aposSe = ps; prox.k = "RAM"; }
+    });
+    /* 01/12/2026, fala longa: a pergunta ficou para trás ("…vejo se a pressão tá alta, se tiver passando… chamo a enfermeira,
+       ela avalia, o atendimento passa a ser dela. Se tiver normal, eu continuo…"): o "se…" curto é a OUTRA resposta da última
+       pergunta, e os passos ditos no meio eram da 1ª resposta. Desliga com globalThis.__desligarMont[7]. */
+    var fechada = null;
+    function reabrir(u) {
+      if (!ehFalaLonga || (raiz.__desligarMont || {})[7] || !ANINHAR || aberto || !fechada) return false;
+      var d = fechada.ab.it, meio = itens.slice(fechada.n);
+      if (itens[fechada.n - 1] !== d || d.ramos.length !== 1 || !/^(sim|n[aã]o)$/i.test(d.ramos[0].rotulo) || !meio.length || meio.length > 4) return false;
+      if (meio.some(function (m) { return m.k !== "tarefa"; }) || !/^(se|caso|senao)$/.test(toks[u.i].n) || abreSequencia(u)) return false;
+      if (!(retoma(u.texto, textoDec(d)) || u.idx.length <= 5)) return false;
+      d.ramos[0].passos = d.ramos[0].passos.concat(meio); itens.length = fechada.n;
+      var ro = { rotulo: /^sim$/i.test(d.ramos[0].rotulo) ? "Não" : "Sim", passos: [] };
+      d.ramos.push(ro); aberto = fechada.ab; aberto.ramo = ro; aberto.mFrase = u.fraseFim; aberto.mLinha = u.linha; fechada = null;
+      return true;
+    }
     us.forEach(function (u, ui) {
       // "volta" sem decisão aberta não é volta: é passo
       if (u.k === "VOL" && !aberto) u.k = "TAR";
@@ -1354,6 +1424,18 @@
           par = null; uAnt = u;
           return;
         }
+        /* 01/12/2026, fala longa: "…vê se a data tá livre, se tá livre [segue], se a data tá ocupada eu proponho outra" —
+           o "se…" curto depois da 1ª resposta é a OUTRA resposta da mesma pergunta, mesmo sem "não".
+           Desliga com globalThis.__desligarMont[6]. */
+        if (ehFalaLonga && !(raiz.__desligarMont || {})[6] && ANINHAR && aberto && aberto.ramo && aberto.it.ramos.length === 1 &&
+            /^(sim|n[aã]o)$/i.test(aberto.ramo.rotulo) && /^(se|caso)$/.test(toks[u.i].n) && !abreSequencia(u) &&
+            (retoma(u.texto, textoDec(aberto.it)) || (aberto.ramo.passos.length && u.idx.length <= 5))) {
+          var ro = { rotulo: /^sim$/i.test(aberto.ramo.rotulo) ? "Não" : "Sim", passos: [] };
+          aberto.it.ramos.push(ro); aberto.ramo = ro; aberto.mFrase = u.fraseFim; aberto.mLinha = u.linha;
+          par = null; uAnt = u;
+          return;
+        }
+        if (reabrir(u)) { par = null; uAnt = u; return; }
         var txtRamoD = aberto && aberto.ramo ? aberto.ramo.passos.map(function (pp) { return pp.u ? pp.u.texto : (pp._u ? pp._u.texto : pp.nome || ""); }).join(" ") : "";
         if (ANINHAR && aberto && aberto.ramo && !ramoEncerrado(aberto.ramo) && !abreSequencia(u) &&
             ((!aberto.ramo.passos.length && u.frase <= (aberto.mFrase || 0) + 1) || (aberto.ramo.passos.length && retoma(u.texto, txtRamoD) && !retoma(u.texto, textoDec(aberto.it))))) {
@@ -1387,6 +1469,7 @@
           }
           if (negR && aberto.it.ramos.length === 1 && /^sim$/i.test(aberto.it.ramos[0].rotulo)) u._negRamo = true;      // é o "Não" da mesma pergunta
         }
+        if (reabrir(u)) { uAnt = u; return; }
         // resposta sem pergunta antes ("Na ausência de resposta, reitera"): a própria resposta vira a decisão
         if (!aberto && u.texto.split(/\s+/).length >= 2) {
           var rot0 = rotuloRamo(u), nd = nomeDecisao(toks, u, {}).replace(/^(Na |No )?(aus[eê]ncia de|falta de|inexist[eê]ncia de|n[aã]o)\s+/i, "");
@@ -1437,6 +1520,7 @@
       } else if (par && (u.frase === par.frase || u.linha === par.linha || info[u.i].L.marcador || info[u.i].L.recuo) && passo.k !== "volta") {
         par.ramos.push({ rotulo: "", passos: [passo] });
       } else {
+        if (aberto && !pilha.length && itens[itens.length - 1] === aberto.it) fechada = { ab: aberto, n: itens.length };
         aberto = null; par = null; pilha = [];
         if (passo.k === "volta") passo = { k: "tarefa", nome: nomeTarefa(modelo, toks, u, {}), setor: registrar(ant), tipo: "tarefa", u: u, tirar: {} };
         itens.push(passo);

@@ -1,6 +1,6 @@
 /* Guarda o app no aparelho para funcionar sem internet e põe os cabeçalhos de isolamento (COOP/COEP) que o navegador
    exige para a transcrição usar mais de um núcleo. A linha VERSAO é trocada por montar_site.py a cada publicação. */
-const VERSAO = "20261201-0053";
+const VERSAO = "20261201-1646";
 const LEVE = "fb-app-" + VERSAO;      // tela, conversor, editor: busca a versão nova quando há internet
 const PESADO = "fb-voz-1";            // modelo de voz e biblioteca de transcrição (uns 100 MB): baixa uma vez só
 const ehPesado = url => /\/(modelos|vendor\/ort|vendor\/tjs)\//.test(url.pathname);
