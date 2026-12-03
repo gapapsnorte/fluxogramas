@@ -103,6 +103,9 @@ body.serio .fofo{display:none !important}
     <div class="grande">
       <button class="rosa" id="bGravar"><span class="fofo">🎙️ </span>Gravar áudio</button>
       <button class="forte" id="bEscrever"><span class="fofo">✍️ </span>Escrever ou colar o texto</button>
+      <button class="forte" id="bModelar"><span class="fofo">🧩 </span>Modelar direto (em branco)</button>
+      <button id="bAbrirBpmn"><span class="fofo">📂 </span>Abrir arquivo .bpmn</button>
+      <input type="file" id="fArqBpmn" accept=".bpmn,.xml,application/xml,text/xml,application/octet-stream,*/*" style="display:none">
     </div>
     <div id="lista"></div>
     <div id="versao" style="color:var(--suave);font-size:13px;text-align:center;padding:18px 0 4px"></div>
@@ -141,6 +144,7 @@ body.serio .fofo{display:none !important}
     <button id="bRefazer">↷</button>
     <button id="bAjustar">Ajustar à tela</button>
     <button id="bPecas">Peças novas</button>
+    <button id="bTam">Tamanho e letra</button>
     <button id="bCor">Cor</button>
     <button id="bRenomear">Renomear quadro</button>
     <button id="bApagar">Apagar quadro</button>
@@ -155,12 +159,13 @@ body.serio .fofo{display:none !important}
 
 <script src="vendor/bpmn-modeler.production.min.js"></script>
 <script src="pt.js"></script>
+<script src="edicao.js"></script>
 <script src="modelo_texto.js"></script>
 <script src="livre.js"></script>
 <script src="texto.js"></script>
 <script src="dicionario.js"></script>
 <script src="corretor.js"></script>
-<script>window.VERSAO_SITE = "20261201-1646";</script>
+<script>window.VERSAO_SITE = "20261203-1118";</script>
 <script src="ponte_web.js"></script>
 <script src="mobile.js"></script>
 </body>

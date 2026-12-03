@@ -5,7 +5,7 @@
   "use strict";
   var $ = function (s) { return document.querySelector(s); };
   var T = window.TextoBPMN, PT = window.PT_BPMN || {};
-  var modeler = null, atual = null;   // atual = { id, nome, texto, xml, data }
+  var modeler = null, atual = null, letraDes = 13;   // atual = { id, nome, texto, xml, data }
   var cronometro = null, inicioGrav = 0, gravando = false, anexar = false;
 
   /* ---------- ponte com o Android ---------- */
@@ -67,6 +67,35 @@
     var q = listar().filter(function (x) { return x.id === c.getAttribute("data-id"); })[0]; if (!q) return;
     atual = q; $("#texto").value = q.texto || "";
     if (q.xml) abrirDesenho(q.xml); else { aviso(""); tela("tTexto"); contarErros(); }
+  });
+  /* Começar a modelar direto, com um desenho em branco (só o Início) e as peças à mostra */
+  $("#bModelar").onclick = function () {
+    var xml = '<?xml version="1.0" encoding="UTF-8"?><bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" id="Defs" targetNamespace="http://bpmn.io/schema/bpmn"><bpmn:process id="Processo_1" isExecutable="false"><bpmn:startEvent id="Inicio_1" name="Início"/></bpmn:process><bpmndi:BPMNDiagram id="D1"><bpmndi:BPMNPlane id="P1" bpmnElement="Processo_1"><bpmndi:BPMNShape id="Inicio_1_di" bpmnElement="Inicio_1"><dc:Bounds x="180" y="160" width="36" height="36"/></bpmndi:BPMNShape></bpmndi:BPMNPlane></bpmndi:BPMNDiagram></bpmn:definitions>';
+    atual = { id: String(Date.now()), nome: "Sem título", texto: "", xml: xml, data: Date.now() };
+    $("#texto").value = "";
+    abrirDesenho(xml).then(function () { var c = $("#canvas"); if (!c.classList.contains("pecas")) c.classList.add("pecas"); toast("Arraste as peças da lista para o desenho"); });
+  };
+  /* Abrir um .bpmn importado (do programa do PC, do demo.bpmn.io, etc.) */
+  $("#bAbrirBpmn").onclick = function () { var f = $("#fArqBpmn"); f.value = ""; f.click(); };
+  $("#fArqBpmn").addEventListener("change", function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    var ler = f.text ? f.text() : new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = no; r.readAsText(f); });
+    ler.then(function (xml) {
+      xml = String(xml).replace(/^﻿/, "").trim();
+      var doc = new DOMParser().parseFromString(xml, "application/xml");
+      if (doc.getElementsByTagName("parsererror").length || !/definitions/i.test(doc.documentElement.localName || "")) { toast("Esse arquivo não parece um .bpmn válido"); return; }
+      var nome = f.name.replace(/\.(bpmn|xml)$/i, "") || "Fluxograma importado";
+      atual = { id: String(Date.now()), nome: nome, texto: "", xml: xml, data: Date.now() };
+      $("#texto").value = "";
+      tela("tDesenho");
+      return new Promise(function (r) { requestAnimationFrame(r); }).then(function () { criarEditor(); return modeler.importXML(xml); }).then(function (res) {
+        return Promise.resolve().then(function () {
+          modeler.get("canvas").zoom("fit-viewport", "auto");
+          $("#nomeDes").textContent = atual.nome;
+          return guardarAtual(true);
+        }).then(function () { toast(res && res.warnings && res.warnings.length ? "Aberto, com " + res.warnings.length + " aviso(s) do arquivo" : "Arquivo aberto"); });
+      }, function (e) { atual = null; tela("tInicio"); toast("Não consegui abrir: " + (e.message || e)); });
+    }).catch(function (e) { toast("Não consegui ler o arquivo: " + (e.message || e)); });
   });
   function guardarAtual(silencio) {
     if (!atual) return Promise.resolve();
@@ -197,7 +226,9 @@
   function traduz(modelo, troca) { var s = PT[modelo] || modelo; return s.replace(/{([^}]+)}/g, function (_, k) { return (troca || {})[k] || "{" + k + "}"; }); }
   function criarEditor() {
     if (modeler) return;
-    modeler = new BpmnJS({ container: $("#canvas"), textRenderer: { defaultStyle: { fontSize: 13 }, externalStyle: { fontSize: 12 } }, additionalModules: [{ translate: ["value", traduz] }] });
+    var L = parseInt(A.obter("letra"), 10); if (!(L >= 8 && L <= 22)) L = 13; letraDes = L;
+    modeler = new BpmnJS({ container: $("#canvas"), textRenderer: { defaultStyle: { fontSize: L }, externalStyle: { fontSize: L - 1 } }, additionalModules: [{ translate: ["value", traduz] }].concat(window.FBEdicao.modulos) });
+    window.FBEdicao.usar(modeler, L, toast);
     modeler.on("commandStack.changed", function () { clearTimeout(criarEditor.t); criarEditor.t = setTimeout(function () { guardarAtual(true); }, 1500); });
     window.fbModeler = modeler;
     toque($("#canvas"));
@@ -268,6 +299,38 @@
       if (aplicar(quadrosDoDesenho(), ultima.c)) { fecharFolha(); toast("Pronto. “Desfazer” volta como estava."); }
     };
   }
+  /* Tamanho e letra: as mesmas opções do programa do PC (edicao.js é cópia do app.js dele) */
+  function trocarLetra(d) {
+    var nova = Math.min(22, Math.max(8, letraDes + d)); if (nova === letraDes) return;
+    modeler.saveXML({ format: false }).then(function (r) {
+      A.guardar("letra", String(nova)); modeler.destroy(); modeler = null; $("#canvas").innerHTML = "";
+      criarEditor(); return modeler.importXML(r.xml);
+    }).then(function () { modeler.get("canvas").zoom("fit-viewport", "auto"); toast("Letra em " + nova + " pontos. O “desfazer” recomeça daqui."); })
+      .catch(function (e) { toast("Não consegui mudar a letra: " + (e.message || e)); });
+  }
+  $("#bTam").onclick = function () {
+    var E = window.FBEdicao, sel = E.selecionados().length;
+    folha("<h2>Tamanho e letra</h2><div style='color:var(--suave);font-size:14px'>" + (sel ? sel + " selecionado(s)" : "Nada selecionado: vale para todos os elementos") + "</div>" +
+      "<b>Tamanho dos quadros</b><div class='paletas'><button data-o='t-'>−</button><button data-o='t+'>+</button><button data-o='P'>P</button><button data-o='M'>M</button><button data-o='G'>G</button></div>" +
+      "<div class='paletas'><button data-o='cx'>Caixas ao texto</button><button data-o='ig'>Igualar</button></div>" +
+      "<b>Letra do desenho</b><div class='paletas'><button data-o='l-'>A −</button><button data-o='l+'>A +</button></div>" +
+      "<b>Título da raia</b><div class='paletas'><button data-o='r-'>−</button><button data-o='r+'>+</button><button data-o='ra'>Ao tamanho</button></div>" +
+      "<b>Cor só do fundo / só da borda</b><div class='paletas'><input type='color' id='cFundo' value='#dbeafe'><input type='color' id='cBorda' value='#1f5fa8'></div>" +
+      "<button class='forte' id='fOk'>Pronto</button>");
+    $("#fOk").onclick = fecharFolha;
+    $("#cFundo").onchange = function () { E.pintar({ fill: this.value }); };
+    $("#cBorda").onchange = function () { E.pintar({ stroke: this.value }); };
+    $("#folhaCx").querySelectorAll("button[data-o]").forEach(function (b) {
+      b.onclick = function () {
+        var o = b.getAttribute("data-o");
+        if (o === "t-") E.escala(1 / 1.15); else if (o === "t+") E.escala(1.15);
+        else if (o === "P" || o === "M" || o === "G") E.tamanho(o);
+        else if (o === "cx") E.caixasAoTexto(); else if (o === "ig") E.igualar();
+        else if (o === "l-") { fecharFolha(); trocarLetra(-1); } else if (o === "l+") { fecharFolha(); trocarLetra(1); }
+        else if (o === "r-") E.letraRaia(-1); else if (o === "r+") E.letraRaia(1); else if (o === "ra") E.titulosAoTamanho();
+      };
+    });
+  };
   $("#bCor").onclick = function () { abrirCores(); };
   $("#bRenomear").onclick = function () {
     var el = selecionado(); if (!el) { toast("Toque num quadro primeiro"); return; }
