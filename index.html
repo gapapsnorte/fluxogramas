@@ -91,6 +91,8 @@ body.serio .fofo{display:none !important}
 @keyframes confete{to{transform:translate(var(--x),var(--y)) rotate(540deg);opacity:0}}
 .vazio img{width:170px;margin:4px auto 10px}
 #bSerio{background:transparent;color:var(--suave);font-size:13px;min-height:36px;padding:6px 10px;font-weight:700}
+#soltar{position:fixed;inset:10px;display:none;align-items:center;justify-content:center;border:4px dashed var(--lilas);border-radius:24px;background:rgba(237,230,250,.92);color:var(--tinta);font-size:22px;font-weight:900;z-index:80;pointer-events:none;text-align:center;padding:20px}
+#soltar.ativa{display:flex}
 #toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;max-width:88%;display:none;z-index:60;text-align:center}
 </style>
 </head>
@@ -154,6 +156,7 @@ body.serio .fofo{display:none !important}
 </section>
 
 <div id="folha"><div class="cx" id="folhaCx"></div></div>
+<div id="soltar">Solte o arquivo .bpmn aqui para abrir</div>
 <div id="toast"></div>
 <div id="festa" class="fofo"><img src="img/fofo_prancheta.webp" alt=""><b>Prontinho! ✨</b></div>
 
@@ -165,7 +168,7 @@ body.serio .fofo{display:none !important}
 <script src="texto.js"></script>
 <script src="dicionario.js"></script>
 <script src="corretor.js"></script>
-<script>window.VERSAO_SITE = "20261203-1118";</script>
+<script>window.VERSAO_SITE = "20261203-1123";</script>
 <script src="ponte_web.js"></script>
 <script src="mobile.js"></script>
 </body>

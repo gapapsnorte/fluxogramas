@@ -77,8 +77,9 @@
   };
   /* Abrir um .bpmn importado (do programa do PC, do demo.bpmn.io, etc.) */
   $("#bAbrirBpmn").onclick = function () { var f = $("#fArqBpmn"); f.value = ""; f.click(); };
-  $("#fArqBpmn").addEventListener("change", function () {
-    var f = this.files && this.files[0]; if (!f) return;
+  $("#fArqBpmn").addEventListener("change", function () { abrirArquivoBpmn(this.files && this.files[0]); });
+  function abrirArquivoBpmn(f) {
+    if (!f) return;
     var ler = f.text ? f.text() : new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = no; r.readAsText(f); });
     ler.then(function (xml) {
       xml = String(xml).replace(/^﻿/, "").trim();
@@ -96,7 +97,19 @@
         }).then(function () { toast(res && res.warnings && res.warnings.length ? "Aberto, com " + res.warnings.length + " aviso(s) do arquivo" : "Arquivo aberto"); });
       }, function (e) { atual = null; tela("tInicio"); toast("Não consegui abrir: " + (e.message || e)); });
     }).catch(function (e) { toast("Não consegui ler o arquivo: " + (e.message || e)); });
-  });
+  }
+  /* Arrastar o arquivo para qualquer lugar da janela */
+  (function () {
+    var n = 0, tem = function (e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0; };
+    function dica(on) { $("#soltar").classList.toggle("ativa", on); }
+    window.addEventListener("dragenter", function (e) { if (!tem(e)) return; e.preventDefault(); n++; dica(true); });
+    window.addEventListener("dragover", function (e) { if (tem(e)) e.preventDefault(); });
+    window.addEventListener("dragleave", function (e) { if (!tem(e)) return; n = Math.max(0, n - 1); if (!n) dica(false); });
+    window.addEventListener("drop", function (e) {
+      if (!tem(e)) return; e.preventDefault(); n = 0; dica(false);
+      var f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) abrirArquivoBpmn(f);
+    });
+  })();
   function guardarAtual(silencio) {
     if (!atual) return Promise.resolve();
     var pronto = modeler && $("#tDesenho").classList.contains("ativa") ? modeler.saveXML({ format: false }).then(function (r) { atual.xml = r.xml; }) : Promise.resolve();
