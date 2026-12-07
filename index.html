@@ -71,6 +71,10 @@ textarea{width:100%;height:100%;border:1px solid var(--linha);border-radius:16px
 .edAmostras{display:flex;gap:5px}
 .edAmostras button{width:38px;min-width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;border:3px solid}
 #edicao.min #edCorpo{display:none}
+.edLinha .edNome{cursor:pointer;padding:9px 4px;user-select:none}
+.edLinha .edNome::after{content:" ▾"}
+.edLinha.fechada .edNome::after{content:" ▸"}
+.edLinha.fechada > :not(.edNome){display:none}
 #folha{position:fixed;inset:0;background:rgba(74,63,85,.35);display:none;align-items:flex-end;z-index:50}
 #folha.ativa{display:flex}
 #folha .cx{background:var(--papel);width:100%;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-height:85%;overflow:auto}
@@ -158,9 +162,9 @@ body.serio .fofo{display:none !important}
   <div class="edicao" id="edicao">
     <div class="edTopo"><span id="alvoEd">Toque num quadro para escolher o que editar</span><button class="fino" id="edTodos">Todos</button><button class="fino" id="edMin" title="Esconder ou mostrar as ferramentas de edição">▾</button></div>
     <div id="edCorpo">
-      <div class="edLinha"><b>Cor</b><button class="chip" id="cPaleta" title="Trocar o conjunto de cores">Pastel</button><span class="edAmostras" id="cAmostras"></span><button class="chip" id="cSem">Sem cor</button>
+      <div class="edLinha" data-linha="cor"><b class="edNome">Cor</b><button class="chip" id="cPaleta" title="Trocar o conjunto de cores">Pastel</button><span class="edAmostras" id="cAmostras"></span><button class="chip" id="cSem">Sem cor</button>
         <label>Fundo <input type="color" id="cFundo" value="#dbeafe"></label><label>Borda <input type="color" id="cBorda" value="#1f5fa8"></label></div>
-      <div class="edLinha"><b>Tamanho</b><button class="chip" data-o="t-">−</button><button class="chip" data-o="t+">+</button><button class="chip" data-o="P">P</button><button class="chip" data-o="M">M</button><button class="chip" data-o="G">G</button>
+      <div class="edLinha" data-linha="tam"><b class="edNome">Tamanho</b><button class="chip" data-o="t-">−</button><button class="chip" data-o="t+">+</button><button class="chip" data-o="P">P</button><button class="chip" data-o="M">M</button><button class="chip" data-o="G">G</button>
         <button class="chip" data-o="cx">Caixas ao texto</button><button class="chip" data-o="ig">Igualar</button>
         <b>Letra</b><button class="chip" data-o="l-">A −</button><button class="chip" data-o="l+">A +</button>
         <b>Título da raia</b><button class="chip" data-o="r-">−</button><button class="chip" data-o="r+">+</button><button class="chip" data-o="ra">Ao tamanho</button></div>
@@ -191,7 +195,7 @@ body.serio .fofo{display:none !important}
 <script src="texto.js"></script>
 <script src="dicionario.js"></script>
 <script src="corretor.js"></script>
-<script>window.VERSAO_SITE = "20261206-2317";</script>
+<script>window.VERSAO_SITE = "20261207-0944";</script>
 <script src="ponte_web.js"></script>
 <script src="mobile.js"></script>
 </body>

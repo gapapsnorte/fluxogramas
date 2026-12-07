@@ -326,6 +326,15 @@
     };
   });
   desenharAmostras();
+  // tocar em "Cor" ou "Tamanho" recolhe ou mostra a barra, e o aparelho lembra
+  [].forEach.call(document.querySelectorAll(".edLinha"), function (l) {
+    var chave = "edFechada_" + l.getAttribute("data-linha");
+    if (A.obter(chave)) l.classList.add("fechada");
+    l.querySelector(".edNome").onclick = function () {
+      A.guardar(chave, l.classList.toggle("fechada") ? "1" : "");
+      if (modeler) setTimeout(function () { modeler.get("canvas").resized(); }, 50);
+    };
+  });
   $("#bRenomear").onclick = function () {
     var el = selecionado(); if (!el) { toast("Toque num quadro primeiro"); return; }
     folha("<h2>Nome do quadro</h2><input id='fNome' value=\"" + esc(el.businessObject.name || "") + "\"><button class='forte' id='fOk'>Trocar o nome</button>");
