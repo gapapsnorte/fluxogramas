@@ -242,6 +242,7 @@
     var L = parseInt(A.obter("letra"), 10); if (!(L >= 8 && L <= 22)) L = 13; letraDes = L;
     modeler = new BpmnJS({ container: $("#canvas"), textRenderer: { defaultStyle: { fontSize: L }, externalStyle: { fontSize: L - 1 } }, additionalModules: [{ translate: ["value", traduz] }].concat(window.FBEdicao.modulos) });
     window.FBEdicao.usar(modeler, L, toast);
+    modeler.on("selection.changed", atualizarAlvo); atualizarAlvo();
     modeler.on("commandStack.changed", function () { clearTimeout(criarEditor.t); criarEditor.t = setTimeout(function () { guardarAtual(true); }, 1500); });
     window.fbModeler = modeler;
     toque($("#canvas"));
@@ -280,38 +281,6 @@
   function quadrosDoDesenho() {
     return modeler.get("elementRegistry").filter(function (e) { return !e.labelTarget && /^bpmn:(.*Task|.*Event|.*Gateway|SubProcess|CallActivity)$/.test(e.type); });
   }
-  function abrirCores(paleta) {
-    paleta = PALETAS[paleta] ? paleta : (A.obter("paleta") || "pastel");
-    var sel = modeler.get("selection").get().filter(function (e) { return !e.labelTarget; });
-    var h = "<h2>Cor</h2><div style='color:var(--suave);font-size:14px;margin-top:-4px'>" +
-      (sel.length ? (sel.length === 1 ? "Para o quadro tocado." : "Para os " + sel.length + " itens escolhidos.") : "Nenhum quadro tocado: escolha a cor e toque em “Pintar todos”, ou feche e toque num quadro.") + "</div>" +
-      "<div class='paletas'>" + Object.keys(PALETAS).map(function (k) { return "<button data-p='" + k + "'" + (k === paleta ? " class='escolhida'" : "") + ">" + NOMES_PALETA[k] + "</button>"; }).join("") + "</div>" +
-      "<div class='amostras'>" + PALETAS[paleta].map(function (c, i) { return "<button data-c='" + i + "' style='background:" + c[1] + ";border-color:" + c[2] + ";color:" + c[2] + "'>" + c[0] + "</button>"; }).join("") +
-      "<button class='sem' data-c='sem'>Sem cor</button></div>" +
-      "<button id='fTodos'>Pintar todos os quadros com a última cor</button>";
-    folha(h);
-    var ultima = null;
-    function aplicar(alvo, c) {
-      if (!alvo.length) { toast("Toque num quadro primeiro, ou use “Pintar todos”"); return false; }
-      modeler.get("modeling").setColor(alvo, c ? { fill: c[1], stroke: c[2] } : { fill: undefined, stroke: undefined });
-      return true;
-    }
-    [].forEach.call(document.querySelectorAll(".paletas button"), function (b) {
-      b.onclick = function () { A.guardar("paleta", b.getAttribute("data-p")); abrirCores(b.getAttribute("data-p")); };
-    });
-    [].forEach.call(document.querySelectorAll(".amostras button"), function (b) {
-      b.onclick = function () {
-        var k = b.getAttribute("data-c"), c = k === "sem" ? null : PALETAS[paleta][+k];
-        ultima = { c: c };
-        if (sel.length) { if (aplicar(sel, c)) fecharFolha(); }
-        else toast((c ? c[0] : "Sem cor") + " escolhida. Agora toque em “Pintar todos”.");
-      };
-    });
-    $("#fTodos").onclick = function () {
-      if (!ultima) { toast("Escolha uma cor primeiro"); return; }
-      if (aplicar(quadrosDoDesenho(), ultima.c)) { fecharFolha(); toast("Pronto. “Desfazer” volta como estava."); }
-    };
-  }
   /* Tamanho e letra: as mesmas opções do programa do PC (edicao.js é cópia do app.js dele) */
   function trocarLetra(d) {
     var nova = Math.min(22, Math.max(8, letraDes + d)); if (nova === letraDes) return;
@@ -321,30 +290,42 @@
     }).then(function () { modeler.get("canvas").zoom("fit-viewport", "auto"); toast("Letra em " + nova + " pontos. O “desfazer” recomeça daqui."); })
       .catch(function (e) { toast("Não consegui mudar a letra: " + (e.message || e)); });
   }
-  $("#bTam").onclick = function () {
-    var E = window.FBEdicao, sel = E.selecionados().length;
-    folha("<h2>Tamanho e letra</h2><div style='color:var(--suave);font-size:14px'>" + (sel ? sel + " selecionado(s)" : "Nada selecionado: vale para todos os elementos") + "</div>" +
-      "<b>Tamanho dos quadros</b><div class='paletas'><button data-o='t-'>−</button><button data-o='t+'>+</button><button data-o='P'>P</button><button data-o='M'>M</button><button data-o='G'>G</button></div>" +
-      "<div class='paletas'><button data-o='cx'>Caixas ao texto</button><button data-o='ig'>Igualar</button></div>" +
-      "<b>Letra do desenho</b><div class='paletas'><button data-o='l-'>A −</button><button data-o='l+'>A +</button></div>" +
-      "<b>Título da raia</b><div class='paletas'><button data-o='r-'>−</button><button data-o='r+'>+</button><button data-o='ra'>Ao tamanho</button></div>" +
-      "<b>Cor só do fundo / só da borda</b><div class='paletas'><input type='color' id='cFundo' value='#dbeafe'><input type='color' id='cBorda' value='#1f5fa8'></div>" +
-      "<button class='forte' id='fOk'>Pronto</button>");
-    $("#fOk").onclick = fecharFolha;
-    $("#cFundo").onchange = function () { E.pintar({ fill: this.value }); };
-    $("#cBorda").onchange = function () { E.pintar({ stroke: this.value }); };
-    $("#folhaCx").querySelectorAll("button[data-o]").forEach(function (b) {
-      b.onclick = function () {
-        var o = b.getAttribute("data-o");
-        if (o === "t-") E.escala(1 / 1.15); else if (o === "t+") E.escala(1.15);
-        else if (o === "P" || o === "M" || o === "G") E.tamanho(o);
-        else if (o === "cx") E.caixasAoTexto(); else if (o === "ig") E.igualar();
-        else if (o === "l-") { fecharFolha(); trocarLetra(-1); } else if (o === "l+") { fecharFolha(); trocarLetra(1); }
-        else if (o === "r-") E.letraRaia(-1); else if (o === "r+") E.letraRaia(1); else if (o === "ra") E.titulosAoTamanho();
-      };
-    });
-  };
-  $("#bCor").onclick = function () { abrirCores(); };
+  /* Painel de edição sempre visível sob o desenho: cor, tamanho, letra e título da raia (nada de abrir folha) */
+  var ultPaleta = "pastel";
+  function selEd() { return modeler ? modeler.get("selection").get().filter(function (e) { return !e.labelTarget; }) : []; }
+  function atualizarAlvo() {
+    var n = selEd().length;
+    $("#alvoEd").textContent = n ? (n === 1 ? "1 item escolhido: cores e tamanhos valem para ele" : n + " itens escolhidos") : "Nada escolhido: toque num quadro ou em “Todos”";
+  }
+  function desenharAmostras() {
+    var pal = A.obter("paleta"); pal = PALETAS[pal] ? pal : "pastel"; ultPaleta = pal;
+    $("#cPaleta").textContent = NOMES_PALETA[pal] + " ⟳";
+    $("#cAmostras").innerHTML = PALETAS[pal].map(function (c, i) { return "<button data-c='" + i + "' title='" + c[0] + "' style='background:" + c[1] + ";border-color:" + c[2] + "'></button>"; }).join("");
+    [].forEach.call($("#cAmostras").querySelectorAll("button"), function (b) { b.onclick = function () { pintarEd(PALETAS[ultPaleta][+b.getAttribute("data-c")]); }; });
+  }
+  function pintarEd(c) {
+    var sel = selEd();
+    if (!sel.length) { toast("Toque num quadro primeiro (ou em “Todos”) para pintar"); return; }
+    modeler.get("modeling").setColor(sel, c ? { fill: c[1], stroke: c[2] } : { fill: undefined, stroke: undefined });
+  }
+  $("#cPaleta").onclick = function () { var ks = Object.keys(PALETAS); A.guardar("paleta", ks[(ks.indexOf(ultPaleta) + 1) % ks.length]); desenharAmostras(); };
+  $("#cSem").onclick = function () { pintarEd(null); };
+  $("#cFundo").onchange = function () { if (selEd().length) window.FBEdicao.pintar({ fill: this.value }); else toast("Toque num quadro primeiro para pintar"); };
+  $("#cBorda").onchange = function () { if (selEd().length) window.FBEdicao.pintar({ stroke: this.value }); else toast("Toque num quadro primeiro para pintar"); };
+  $("#edTodos").onclick = function () { modeler.get("selection").select(quadrosDoDesenho()); };
+  $("#edMin").onclick = function () { var m = $("#edicao").classList.toggle("min"); $("#edMin").textContent = m ? "▴" : "▾"; A.guardar("edMin", m ? "1" : ""); if (modeler) setTimeout(function () { modeler.get("canvas").resized(); }, 50); };
+  if (A.obter("edMin")) { $("#edicao").classList.add("min"); $("#edMin").textContent = "▴"; }
+  [].forEach.call(document.querySelectorAll("#edCorpo button[data-o]"), function (b) {
+    b.onclick = function () {
+      var E = window.FBEdicao, o = b.getAttribute("data-o");
+      if (o === "t-") E.escala(1 / 1.15); else if (o === "t+") E.escala(1.15);
+      else if (o === "P" || o === "M" || o === "G") E.tamanho(o);
+      else if (o === "cx") E.caixasAoTexto(); else if (o === "ig") E.igualar();
+      else if (o === "l-") trocarLetra(-1); else if (o === "l+") trocarLetra(1);
+      else if (o === "r-") E.letraRaia(-1); else if (o === "r+") E.letraRaia(1); else if (o === "ra") E.titulosAoTamanho();
+    };
+  });
+  desenharAmostras();
   $("#bRenomear").onclick = function () {
     var el = selecionado(); if (!el) { toast("Toque num quadro primeiro"); return; }
     folha("<h2>Nome do quadro</h2><input id='fNome' value=\"" + esc(el.businessObject.name || "") + "\"><button class='forte' id='fOk'>Trocar o nome</button>");
@@ -357,11 +338,15 @@
   };
   $("#bTexto").onclick = function () { guardarAtual(true).then(function () { tela("tTexto"); contarErros(); }); };
   $("#bDesenhoVoltar").onclick = function () { guardarAtual(true).then(function () { desenharLista(); tela("tInicio"); }); };
-  $("#bSalvar").onclick = function () {
-    folha("<h2>Guardar com que nome?</h2><input id='fNome' value=\"" + esc(atual.nome === "Sem título" ? "" : atual.nome) + "\" placeholder='Nome do fluxograma'><button class='forte' id='fOk'>Guardar</button>");
+  function pedirNomeFluxo(titulo, botao) {
+    folha("<h2>" + titulo + "</h2><input id='fNome' value=\"" + esc(atual.nome === "Sem título" ? "" : atual.nome) + "\" placeholder='Nome do fluxograma'><button class='forte' id='fOk'>" + botao + "</button>");
     setTimeout(function () { $("#fNome").focus(); }, 80);
-    $("#fOk").onclick = function () { atual.nome = $("#fNome").value.trim() || "Sem título"; $("#nomeDes").textContent = atual.nome; fecharFolha(); guardarAtual(); };
-  };
+    function ok() { atual.nome = $("#fNome").value.trim() || "Sem título"; $("#nomeDes").textContent = atual.nome; fecharFolha(); guardarAtual(); }
+    $("#fOk").onclick = ok;
+    $("#fNome").onkeydown = function (e) { if (e.key === "Enter") ok(); };
+  }
+  $("#bSalvar").onclick = function () { pedirNomeFluxo("Guardar com que nome?", "Guardar"); };
+  $("#nomeDes").onclick = function () { pedirNomeFluxo("Novo nome do fluxograma", "Trocar o nome"); };
 
   /* ---------- toque: o editor só entende mouse; aqui o dedo vira mouse, e dois dedos movem e ampliam ---------- */
   function toque(cont) {
@@ -484,7 +469,7 @@
     return feito.then(function () { if (modo === "baixar") toast("Salvo na pasta Download do aparelho"); }, function (e) { toast("Não deu certo: " + e.message); });
   }
   $("#bEnviar").onclick = function () {
-    folha("<h2>Enviar ou salvar</h2>" +
+    folha("<h2>Exportar/Enviar</h2>" +
       "<button class='forte' data-t='pdf' data-m='compartilhar'>Enviar em PDF (WhatsApp, e-mail…)</button>" +
       "<button data-t='png' data-m='compartilhar'>Enviar como imagem</button>" +
       "<button data-t='bpmn' data-m='compartilhar'>Enviar o arquivo editável (.bpmn)</button>" +
