@@ -245,7 +245,14 @@
     modeler.on("selection.changed", atualizarAlvo); atualizarAlvo();
     modeler.on("commandStack.changed", function () { clearTimeout(criarEditor.t); criarEditor.t = setTimeout(function () { guardarAtual(true); }, 1500); });
     window.fbModeler = modeler;
-    toque($("#canvas"));
+    // Depois de um arraste o editor arma uma "trava de clique" de 0,4 s (contra o clique fantasma do mouse). No toque o clique
+    // só é gerado quando o dedo não se moveu, então a trava só engolia o toque seguinte (num quadro, logo depois de arrastar
+    // ou de ampliar com dois dedos). Ela fica de fora só para os eventos que vêm do dedo; o mouse continua como era.
+    var eb = modeler.get("eventBus"), once = eb.once;
+    eb.once = function (evento, prioridade) { if (emToque && evento === "element.click" && prioridade === 5000) return; return once.apply(this, arguments); };
+    // os ouvintes de toque ficam no #canvas, que não é recriado: ligar uma vez só (o editor é recriado ao mudar a letra,
+    // e ligar de novo fazia cada toque valer dois: selecionava e logo desmarcava)
+    if (!$("#canvas").__toque) { $("#canvas").__toque = true; toque($("#canvas")); }
   }
   function abrirDesenho(xml, r) {
     tela("tDesenho");
@@ -358,11 +365,13 @@
   $("#nomeDes").onclick = function () { pedirNomeFluxo("Novo nome do fluxograma", "Trocar o nome"); };
 
   /* ---------- toque: o editor só entende mouse; aqui o dedo vira mouse, e dois dedos movem e ampliam ---------- */
+  var emToque = false;      // verdadeiro enquanto um evento de mouse gerado pelo dedo está sendo entregue ao editor
   function toque(cont) {
     var um = null, dois = null, ultToque = 0, ultAlvo = null, moveu = false;
     function rato(tipo, t, alvo, extra) {
       var o = { bubbles: true, cancelable: true, view: window, clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY, button: 0, buttons: tipo === "mouseup" ? 0 : 1, detail: (extra && extra.detail) || 1 };
-      (alvo || document.elementFromPoint(t.clientX, t.clientY) || cont).dispatchEvent(new MouseEvent(tipo, o));
+      emToque = true;
+      try { (alvo || document.elementFromPoint(t.clientX, t.clientY) || cont).dispatchEvent(new MouseEvent(tipo, o)); } finally { emToque = false; }
     }
     function dist(a, b) { return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
     function meio(a, b) { return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; }
