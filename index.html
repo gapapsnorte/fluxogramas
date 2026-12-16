@@ -115,6 +115,19 @@ body.serio .fofo{display:none !important}
 @keyframes confete{to{transform:translate(var(--x),var(--y)) rotate(540deg);opacity:0}}
 .vazio img{width:170px;margin:4px auto 10px}
 #bSerio{background:transparent;color:var(--suave);font-size:13px;min-height:36px;padding:6px 10px;font-weight:700}
+.campo{margin:0 0 14px}
+.campo .rot{display:flex;align-items:center;gap:8px;font-weight:800;margin:0 0 5px}
+.campo .rot small{font-weight:600;color:var(--suave);font-size:13px}
+.campo .aj{min-height:26px;min-width:26px;padding:0;border-radius:50%;font-size:14px;line-height:26px;color:var(--suave)}
+.campo .explica{display:none;background:var(--lilas2);border-radius:12px;padding:9px 12px;margin:0 0 7px;font-size:14px;line-height:1.45;white-space:pre-wrap}
+.campo .explica.ativa{display:block}
+.campo input{width:100%;font:inherit;font-weight:600;border:1px solid var(--linha);border-radius:14px;padding:12px 14px;background:var(--papel);color:var(--tinta)}
+.campo textarea{height:190px;resize:vertical}
+.atores{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 7px}
+.atores button{min-height:36px;padding:5px 11px;font-size:14px;border-radius:12px}
+.zoom{position:relative;height:0;z-index:5}
+.zoom button{position:absolute;bottom:6px;right:176px;min-height:40px;width:40px;padding:0;font-size:22px;border-radius:50%;background:var(--papel);border:1px solid var(--linha);box-shadow:0 3px 10px rgba(74,63,85,.18)}
+.zoom #bZoomMenos{right:128px}.zoom #bZoomMais{right:80px}
 #soltar{position:fixed;inset:10px;display:none;align-items:center;justify-content:center;border:4px dashed var(--lilas);border-radius:24px;background:rgba(237,230,250,.92);color:var(--tinta);font-size:22px;font-weight:900;z-index:80;pointer-events:none;text-align:center;padding:20px}
 #soltar.ativa{display:flex}
 #toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;max-width:88%;display:none;z-index:60;text-align:center}
@@ -162,9 +175,47 @@ body.serio .fofo{display:none !important}
   <div class="rodape"><button id="bRevisar" style="flex:0 0 auto">✨ Revisar palavras</button><button class="forte" id="bDesenhar"><span class="fofo">✨ </span>Desenhar o fluxograma</button></div>
 </section>
 
+<section class="tela" id="tForm">
+  <header><button class="fino" id="bFormVoltar">Voltar</button><h1>O processo</h1><button class="fino" id="bSoTexto">Colar texto</button></header>
+  <div class="corpo">
+    <div class="campo">
+      <div class="rot"><label for="qNome">Nome do processo</label><button type="button" class="aj" title="Vira o título do fluxograma. Comece pela ação.&#10;Ex.: Entrega de glicosímetro" aria-label="O que escrever aqui">?</button></div>
+      <div class="explica">Vira o título do fluxograma. Comece pela ação.&#10;Ex.: Entrega de glicosímetro</div>
+      <input id="qNome" placeholder="Entrega de glicosímetro" autocomplete="off">
+    </div>
+    <div class="campo">
+      <div class="rot"><label for="qAtores">Quem participa?</label><button type="button" class="aj" title="São os atores do processo: cada um vira uma raia (faixa) do desenho. Pode ser cargo, setor ou sistema.&#10;Separe por vírgula. Ex.: Enfermeira, Farmácia, Gerência" aria-label="O que escrever aqui">?</button></div>
+      <div class="explica">São os atores do processo: cada um vira uma raia (faixa) do desenho. Pode ser cargo, setor ou sistema.&#10;Separe por vírgula. Ex.: Enfermeira, Farmácia, Gerência</div>
+      <input id="qAtores" placeholder="Enfermeira, Farmácia, Gerência" autocomplete="off">
+    </div>
+    <div class="campo">
+      <div class="rot"><label for="qInicio">O que dá início?</label><button type="button" class="aj" title="O fato que faz o processo começar.&#10;Ex.: Usuário pede o aparelho na UBS" aria-label="O que escrever aqui">?</button></div>
+      <div class="explica">O fato que faz o processo começar.&#10;Ex.: Usuário pede o aparelho na UBS</div>
+      <input id="qInicio" placeholder="Usuário pede o aparelho na UBS" autocomplete="off">
+    </div>
+    <div class="campo">
+      <div class="rot"><label for="qPassos">Passo a passo</label><button type="button" class="aj" title="Um passo por linha, na ordem, neste formato:&#10;Quem: o que faz&#10;&#10;Decisão é uma pergunta, com as respostas embaixo:&#10;Farmácia: Há aparelho em estoque?&#10;  Sim: Enfermeira: Entregar o aparelho&#10;  Não: Gerência: Pedir reposição" aria-label="O que escrever aqui">?</button></div>
+      <div class="explica">Um passo por linha, na ordem, neste formato:&#10;Quem: o que faz&#10;&#10;Decisão é uma pergunta, com as respostas embaixo:&#10;Farmácia: Há aparelho em estoque?&#10;  Sim: Enfermeira: Entregar o aparelho&#10;  Não: Gerência: Pedir reposição</div>
+      <div class="atores" id="chips"></div>
+      <textarea id="qPassos" placeholder="Enfermeira: Conferir o cadastro&#10;Farmácia: Há aparelho em estoque?&#10;  Sim: Enfermeira: Entregar o aparelho&#10;  Não: Gerência: Pedir reposição"></textarea>
+    </div>
+    <div class="campo">
+      <div class="rot"><label for="qFim">Como termina?</label> <small>opcional</small><button type="button" class="aj" title="O resultado esperado, quando o processo acaba.&#10;Ex.: Usuário com o aparelho" aria-label="O que escrever aqui">?</button></div>
+      <div class="explica">O resultado esperado, quando o processo acaba.&#10;Ex.: Usuário com o aparelho</div>
+      <input id="qFim" placeholder="Usuário com o aparelho" autocomplete="off">
+    </div>
+  </div>
+  <div class="rodape"><button class="forte" id="bFormDesenhar"><span class="fofo">✨ </span>Desenhar o fluxograma</button></div>
+</section>
+
 <section class="tela" id="tDesenho">
   <header><button class="fino" id="bDesenhoVoltar">Voltar</button><h1 id="nomeDes" title="Toque para dar outro nome a este fluxograma">Fluxograma</h1><button class="fino" id="bSalvar">Salvar</button></header>
   <div id="canvas"></div>
+  <div class="zoom">
+    <button id="bBpmn" title="bpmn.io é o editor aberto usado neste desenho; BPMN é o padrão internacional de desenho de processos. Toque para ver o que cada forma quer dizer." aria-label="O que é bpmn.io">?</button>
+    <button id="bZoomMenos" title="Diminuir o zoom" aria-label="Diminuir o zoom">−</button>
+    <button id="bZoomMais" title="Aumentar o zoom" aria-label="Aumentar o zoom">+</button>
+  </div>
   <div class="edicao" id="edicao">
     <div class="edTopo"><span id="alvoEd">Toque num quadro para escolher o que editar</span><button class="fino" id="edTodos">Todos</button><button class="fino" id="edMin" title="Esconder ou mostrar as ferramentas de edição">▾</button></div>
     <div id="edCorpo">
@@ -201,7 +252,7 @@ body.serio .fofo{display:none !important}
 <script src="texto.js"></script>
 <script src="dicionario.js"></script>
 <script src="corretor.js"></script>
-<script>window.VERSAO_SITE = "20261209-2309";</script>
+<script>window.VERSAO_SITE = "20261216-1535";</script>
 <script src="ponte_web.js"></script>
 <script src="mobile.js"></script>
 </body>

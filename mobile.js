@@ -219,14 +219,63 @@
   var digitando = null;
   $("#texto").addEventListener("input", function () { clearTimeout(digitando); digitando = setTimeout(contarErros, 900); });
 
-  $("#bEscrever").onclick = function () { novo(""); tela("tTexto"); contarErros(); };
+  /* ---------- formulário do processo: só monta o texto, no mesmo formato que o conversor já lê ---------- */
+  var CAMPOS = ["qNome", "qAtores", "qInicio", "qPassos", "qFim"];
+  function valor(id) { return $("#" + id).value.trim(); }
+  function atores() { return valor("qAtores").split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function textoDoForm() {
+    var passos = $("#qPassos").value.split("\n").filter(function (l) { return l.trim() && !/^\s*(sim|não)\s*:\s*$/i.test(l); }).join("\n");
+    var l = [];
+    if (valor("qNome")) l.push("Título: " + valor("qNome"));
+    if (valor("qInicio")) l.push("Início: " + valor("qInicio"));
+    if (passos) l.push(passos);
+    if (valor("qFim")) l.push("Fim (" + valor("qFim") + ")");
+    return l.join("\n");
+  }
+  /* leva o que foi preenchido para o texto do projeto (é o que fica guardado) */
+  function usarForm() {
+    $("#texto").value = textoDoForm(); atual.atores = atores(); atual.doForm = true;
+    if (valor("qNome")) atual.nome = valor("qNome");
+  }
+  function noFormato(t) { return t.split("\n").every(function (l) { return !l.trim() || /^\s*[^:?.]{1,60}:\s|^\s*(sim|não)\b|\?\s*$|^\s*fim\b/i.test(l); }); }
+  function preenchido() { return CAMPOS.some(valor); }
+  function chips() {
+    $("#chips").innerHTML = atores().map(function (a) { return "<button type='button' data-ator='" + esc(a).replace(/'/g, "&#39;") + "'>+ " + esc(a) + "</button>"; }).join("") +
+      "<button type='button' data-dec='1'>+ Decisão</button>";
+  }
+  function acrescentar(t, cursor) {
+    var c = $("#qPassos"), antes = c.value.replace(/\s+$/, "");
+    c.value = (antes ? antes + "\n" : "") + t;
+    var p = c.value.length - t.length + cursor; c.focus(); c.setSelectionRange(p, p);
+  }
+  $("#chips").addEventListener("click", function (e) {
+    var a = e.target.getAttribute("data-ator");
+    if (a) acrescentar(a + ": ", a.length + 2);
+    else if (e.target.getAttribute("data-dec")) acrescentar("?\n  Sim: \n  Não: ", 0);
+  });
+  $("#qAtores").addEventListener("input", chips);
+  $("#tForm").addEventListener("click", function (e) {
+    if (e.target.classList.contains("aj")) e.target.parentNode.nextElementSibling.classList.toggle("ativa");
+  });
+  $("#bEscrever").onclick = function () {
+    novo(""); CAMPOS.forEach(function (id) { $("#" + id).value = ""; });
+    [].forEach.call(document.querySelectorAll(".explica"), function (x) { x.classList.remove("ativa"); });
+    chips(); tela("tForm"); $("#tForm .corpo").scrollTop = 0;
+  };
+  $("#bSoTexto").onclick = function () { if (preenchido()) usarForm(); tela("tTexto"); contarErros(); };
+  $("#bFormVoltar").onclick = function () { if (preenchido()) { usarForm(); guardarAtual(true); } desenharLista(); tela("tInicio"); };
+  $("#bFormDesenhar").onclick = function () {
+    if (!valor("qPassos")) { toast("Escreva ao menos um passo em “Passo a passo”"); $("#qPassos").focus(); return; }
+    usarForm(); tela("tTexto"); contarErros(); $("#bDesenhar").click();
+  };
   $("#bTextoVoltar").onclick = function () { guardarSeTiverTexto(); desenharLista(); tela("tInicio"); };
   function guardarSeTiverTexto() { if (atual && ($("#texto").value.trim() || atual.xml)) guardarAtual(true); }
   $("#bDesenhar").onclick = function () {
     var texto = $("#texto").value.trim();
     if (!texto) { aviso("Escreva ou grave o texto primeiro."); return; }
     var r;
-    try { r = T.gerar(texto, T.TREINO_PADRAO, {}); } catch (e) { aviso("Não consegui ler este texto: " + e.message); return; }
+    var treino = Object.assign({}, T.TREINO_PADRAO, { setores: (atual.atores || []).map(function (a) { return { sigla: a }; }) });
+    try { r = T.gerar(texto, treino, atual.doForm && noFormato(texto) ? { modo: "regras" } : {}); } catch (e) { aviso("Não consegui ler este texto: " + e.message); return; }
     if (!r.xml) { aviso((r.avisos || []).join(" ") || "Não encontrei nenhum passo no texto."); return; }
     if (atual.xml) {
       folha("<h2>Desenhar de novo?</h2><div>O desenho atual, com os ajustes que você fez à mão, será trocado pelo que sair do texto.</div><button class='forte' id='fSim'>Desenhar de novo</button><button id='fNao'>Ficar com o desenho atual</button>");
@@ -274,6 +323,16 @@
   $("#bDesfazer").onclick = function () { modeler.get("commandStack").undo(); };
   $("#bRefazer").onclick = function () { modeler.get("commandStack").redo(); };
   $("#bPecas").onclick = function () { var c = $("#canvas"); c.classList.toggle("pecas"); if (c.classList.contains("pecas")) toast("Arraste uma peça da lista para o desenho. Toque em “Peças novas” de novo para esconder."); };
+  function zoom(fator) { var c = modeler.get("canvas"); c.zoom(Math.min(4, Math.max(.2, c.zoom() * fator)), "auto"); }
+  $("#bZoomMais").onclick = function () { zoom(1.25); };
+  $("#bZoomMenos").onclick = function () { zoom(.8); };
+  $("#canvas").addEventListener("mouseover", function (e) { var m = e.target.closest(".bjs-powered-by"); if (m) m.title = $("#bBpmn").title; });
+  $("#bBpmn").onclick = function () {
+    folha("<h2>bpmn.io e BPMN</h2><div style='line-height:1.55'><b>bpmn.io</b> é o editor aberto (bpmn-js) usado para mostrar e editar o desenho; a marca dele fica no canto por exigência da licença.<br><br><b>BPMN</b> é o padrão internacional para desenhar processos (Business Process Model and Notation): o mesmo desenho é entendido em qualquer lugar.<br><br>" +
+      "<b>Círculo fino</b>: início<br><b>Círculo grosso</b>: fim<br><b>Retângulo</b>: tarefa (o que se faz)<br><b>Losango com ×</b>: decisão (segue um só caminho)<br>" +
+      "<b>Losango com +</b>: passos ao mesmo tempo<br><b>Relógio</b>: espera<br><b>Faixas (raias)</b>: quem faz<br><b>Setas</b>: a ordem</div><button class='forte' id='fOk'>Entendi</button>");
+    $("#fOk").onclick = fecharFolha;
+  };
   $("#bAjustar").onclick = function () { modeler.get("canvas").zoom("fit-viewport", "auto"); };
   /* Cor dos quadros: os mesmos três conjuntos do programa do PC (pastel, sério, vivo), com fundo e borda casados */
   var PALETAS = {
@@ -607,6 +666,7 @@
     if ($("#folha").classList.contains("ativa")) { fecharFolha(); return true; }
     if ($("#tDesenho").classList.contains("ativa")) { $("#bDesenhoVoltar").click(); return true; }
     if ($("#tTexto").classList.contains("ativa")) { $("#bTextoVoltar").click(); return true; }
+    if ($("#tForm").classList.contains("ativa")) { $("#bFormVoltar").click(); return true; }
     if ($("#tGravar").classList.contains("ativa")) { if (!$("#bParar").disabled) $("#bGravarVoltar").click(); return true; }
     return false;
   }
@@ -650,6 +710,11 @@
     f.classList.add("ativa"); setTimeout(function () { f.classList.remove("ativa"); }, 1700);
   }
 
-  $("#versao").textContent = "versão " + A.versao() + (window.TextoLivre && window.ModeloTexto ? "" : " · leitor treinado NÃO carregou");
+  (function () {
+    // a versão do site é AAAAMMDD-HHMM: a data da última versão sai dela
+    var v = String(A.versao()), d = /^(\d{4})(\d{2})(\d{2})-/.exec(v);
+    $("#versao").innerHTML = "Idealização e desenvolvimento: Rebeca de Sousa Carvalho<br>GAPAPS/DIRAPS Norte<br>versão " + esc(v) +
+      (d ? " · atualizada em " + d[3] + "/" + d[2] + "/" + d[1] : "") + (window.TextoLivre && window.ModeloTexto ? "" : " · leitor treinado NÃO carregou");
+  })();
   window.fb = { enviar: enviar, pdf: pdf, imagem: imagem, listar: listar };
 })();
