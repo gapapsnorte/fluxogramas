@@ -134,16 +134,15 @@ body.serio .fofo{display:none !important}
 .dia .cartao{margin:6px 0}
 .mes>summary{cursor:pointer;font-weight:900;font-size:18px;padding:12px 6px}
 .mes>.dia{margin-left:14px}
-/* disposições em teste da tela inicial (?tela=2 ou ?tela=4) */
-body.tela2 #tInicio .corpo>*,body.tela4 #tInicio .corpo>*{max-width:560px;margin-left:auto;margin-right:auto}
-body.tela2 .grande,body.tela4 .grande{flex-direction:row;gap:4px}
-body.tela2 .grande button,body.tela4 .grande button{flex:1;min-width:0;min-height:0;background:transparent;color:var(--tinta);padding:4px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;line-height:1.2;font-weight:800}
-.grande i{font-style:normal;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;background:var(--lilas2)}
-#bGravar i{background:var(--rosa)}#bEscrever i{background:var(--lilas)}#bModelar i{background:var(--menta)}#bAbrirBpmn i{background:var(--manteiga)}
-body.tela4 .grande{margin:0;padding:8px 12px;background:var(--papel);border-top:1px solid var(--linha);align-items:flex-end;justify-content:center}
-body.tela4 .grande button{max-width:130px}
-body.tela4 #bModelar{order:2}body.tela4 #bAbrirBpmn{order:3}
-body.tela4 #bModelar i{width:66px;height:66px;font-size:38px;font-weight:700;background:var(--rosa);color:#fff;margin-top:-22px;box-shadow:0 4px 12px rgba(74,63,85,.25)}
+/* tela inicial (16/12): quatro botões redondos em fileira, miolo branco para a figurinha aparecer, relevo 3D */
+#tInicio .corpo>*{max-width:560px;margin-left:auto;margin-right:auto}
+#tInicio .grande{flex-direction:row;gap:4px}
+#tInicio .grande button{--c:var(--rosa);--s:#D9829F;flex:1;min-width:0;min-height:0;background:transparent;color:var(--tinta);padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:9px;font-size:12px;line-height:1.2;font-weight:800}
+#tInicio .grande button:active{filter:none}
+#tInicio #bEscrever{--c:var(--lilas);--s:#8E76C4}#tInicio #bModelar{--c:var(--menta);--s:#6FB79C}#tInicio #bAbrirBpmn{--c:var(--manteiga);--s:#D9B94F}
+.grande i{font-style:normal;width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:27px;background:#fff;border:5px solid var(--c);box-shadow:0 5px 0 var(--s),0 8px 12px rgba(74,63,85,.18);transition:transform .14s,box-shadow .14s}
+@media (hover:hover){.grande button:hover i{transform:translateY(-3px) scale(1.06);box-shadow:0 8px 0 var(--s),0 14px 18px rgba(74,63,85,.22)}}
+#tInicio .grande button:active i,#tInicio .grande button:focus-visible i{transform:translateY(4px);box-shadow:0 1px 0 var(--s),0 2px 4px rgba(74,63,85,.2)}
 #soltar{position:fixed;inset:10px;display:none;align-items:center;justify-content:center;border:4px dashed var(--lilas);border-radius:24px;background:rgba(237,230,250,.92);color:var(--tinta);font-size:22px;font-weight:900;z-index:80;pointer-events:none;text-align:center;padding:20px}
 #soltar.ativa{display:flex}
 #toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;max-width:88%;display:none;z-index:60;text-align:center}
@@ -176,10 +175,10 @@ body.tela4 #bModelar i{width:66px;height:66px;font-size:38px;font-weight:700;bac
     <img class="fofo ilus" id="ilusInicio" src="img/fofo_fluxo.webp" alt="">
     <div id="saudacao" class="fofo"></div>
     <div class="grande">
-      <button class="rosa" id="bGravar"><span class="fofo">🎙️ </span>Gravar áudio</button>
-      <button class="forte" id="bEscrever"><span class="fofo">✍️ </span>Escrever ou colar o texto</button>
-      <button class="forte" id="bModelar"><span class="fofo">🧩 </span>Modelar direto (em branco)</button>
-      <button id="bAbrirBpmn"><span class="fofo">📂 </span>Abrir arquivo .bpmn</button>
+      <button class="rosa" id="bGravar"><i>🎙️</i><span>Gravar áudio</span></button>
+      <button class="forte" id="bEscrever"><i>✍️</i><span>Escrever texto</span></button>
+      <button class="forte" id="bModelar"><i>🧩</i><span>Em branco</span></button>
+      <button id="bAbrirBpmn"><i>📂</i><span>Abrir .bpmn</span></button>
       <input type="file" id="fArqBpmn" accept=".bpmn,.xml,application/xml,text/xml,application/octet-stream,*/*" style="display:none">
     </div>
     <div class="campo" id="guardados">
@@ -295,7 +294,7 @@ Decisão: escreva uma pergunta terminada em ? e preencha o que acontece no sim e
 <script src="corretor.js"></script>
 <script src="passos.js"></script>
 <script src="data_versao.js"></script>
-<script>window.VERSAO_SITE = "20261216-1733";</script>
+<script>window.VERSAO_SITE = "20261216-1742";</script>
 <script src="ponte_web.js"></script>
 <script src="mobile.js"></script>
 </body>

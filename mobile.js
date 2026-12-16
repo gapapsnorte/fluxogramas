@@ -682,15 +682,6 @@
   }
   window.appVoltar = voltar;
 
-  /* disposições em teste (?tela=2 bolinhas, ?tela=4 barra no rodapé); sem o parâmetro, a tela de sempre */
-  (function () {
-    var t = /[?&]tela=([24])/.exec(location.search); if (!t) return;
-    document.body.classList.add("tela" + t[1]);
-    [["#bGravar", "🎙️", "Gravar áudio"], ["#bEscrever", "✍️", "Escrever texto"], ["#bModelar", t[1] === "4" ? "+" : "🧩", "Em branco"], ["#bAbrirBpmn", "📂", "Abrir .bpmn"]].forEach(function (b) {
-      $(b[0]).innerHTML = "<i>" + b[1] + "</i><span>" + b[2] + "</span>";
-    });
-    if (t[1] === "4") $("#tInicio").appendChild($("#tInicio .grande"));
-  })();
   desenharLista();
   /* ---------- coisas fofas (30/11): saudação, dicas, festa; "modo sério" desliga ---------- */
   function aplicarSerio() {
