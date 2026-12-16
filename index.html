@@ -137,6 +137,24 @@ body.serio .fofo{display:none !important}
 #soltar{position:fixed;inset:10px;display:none;align-items:center;justify-content:center;border:4px dashed var(--lilas);border-radius:24px;background:rgba(237,230,250,.92);color:var(--tinta);font-size:22px;font-weight:900;z-index:80;pointer-events:none;text-align:center;padding:20px}
 #soltar.ativa{display:flex}
 #toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;max-width:88%;display:none;z-index:60;text-align:center}
+/* painel do desenho compacto (16/12): menor ainda com mouse; no dedo fica um alvo que dá para acertar */
+.edicao{padding:2px 8px 0}
+.edTopo button{min-height:28px;padding:2px 8px;font-size:13px}
+.edLinha{padding:2px 0;gap:5px}
+.edLinha .chip{min-height:32px;min-width:32px;padding:3px 8px;font-size:13px;border-radius:10px}
+.edAmostras button{width:28px;min-width:28px;height:28px;min-height:28px;border-width:2px}
+.edLinha input[type=color]{width:30px;height:28px}
+.edLinha .edNome{padding:5px 3px}
+.barraDes{padding:5px 8px;gap:5px}
+.barraDes button{min-height:36px;padding:6px 11px;font-size:13px;border-radius:12px}
+@media (hover:hover) and (pointer:fine){
+  .edLinha .chip{min-height:26px;min-width:28px;padding:1px 8px;font-size:12px}
+  .edAmostras button{width:22px;min-width:22px;height:22px;min-height:22px}
+  .edLinha input[type=color]{width:26px;height:22px}
+  .edLinha .edNome{padding:2px 3px}
+  .barraDes{padding:4px 8px}
+  .barraDes button{min-height:28px;padding:3px 10px;font-size:12px;border-radius:9px}
+}
 </style>
 </head>
 <body>
@@ -229,25 +247,25 @@ Decisão: escreva uma pergunta terminada em ? e preencha o que acontece no sim e
     <button id="bZoomMais" title="Aumentar o zoom" aria-label="Aumentar o zoom">+</button>
   </div>
   <div class="edicao" id="edicao">
-    <div class="edTopo"><span id="alvoEd">Toque num quadro para escolher o que editar</span><button class="fino" id="edTodos">Todos</button><button class="fino" id="edMin" title="Esconder ou mostrar as ferramentas de edição">▾</button></div>
+    <div class="edTopo"><span id="alvoEd">Toque num quadro para escolher o que editar</span><button class="fino" id="edTodos" title="Escolher todos os quadros de uma vez">Todos</button><button class="fino" id="edMin" title="Esconder ou mostrar as ferramentas de cor e tamanho">▾</button></div>
     <div id="edCorpo">
-      <div class="edLinha" data-linha="cor"><b class="edNome">Cor</b><button class="chip" id="cPaleta" title="Trocar o conjunto de cores">Pastel</button><span class="edAmostras" id="cAmostras"></span><button class="chip" id="cSem">Sem cor</button>
-        <label>Fundo <input type="color" id="cFundo" value="#dbeafe"></label><label>Borda <input type="color" id="cBorda" value="#1f5fa8"></label></div>
-      <div class="edLinha" data-linha="tam"><b class="edNome">Tamanho</b><button class="chip" data-o="t-">−</button><button class="chip" data-o="t+">+</button><button class="chip" data-o="P">P</button><button class="chip" data-o="M">M</button><button class="chip" data-o="G">G</button>
-        <button class="chip" data-o="cx">Caixas ao texto</button><button class="chip" data-o="ig">Igualar</button>
-        <b>Letra</b><button class="chip" data-o="l-">A −</button><button class="chip" data-o="l+">A +</button>
-        <b>Título da raia</b><button class="chip" data-o="r-">−</button><button class="chip" data-o="r+">+</button><button class="chip" data-o="ra">Ao tamanho</button></div>
+      <div class="edLinha" data-linha="cor"><b class="edNome">Cor</b><button class="chip" id="cPaleta" title="Trocar o conjunto de cores: pastel, sério ou vivo">Pastel</button><span class="edAmostras" id="cAmostras"></span><button class="chip" id="cSem" title="Tirar a cor do que está escolhido">Sem cor</button>
+        <label>Fundo <input type="color" id="cFundo" value="#dbeafe" title="Escolher qualquer cor para dentro do quadro"></label><label>Borda <input type="color" id="cBorda" value="#1f5fa8" title="Escolher qualquer cor para a borda e as linhas"></label></div>
+      <div class="edLinha" data-linha="tam"><b class="edNome">Tamanho</b><button class="chip" data-o="t-" title="Diminuir os quadros escolhidos">−</button><button class="chip" data-o="t+" title="Aumentar os quadros escolhidos">+</button><button class="chip" data-o="P" title="Tamanho pequeno">P</button><button class="chip" data-o="M" title="Tamanho médio (padrão)">M</button><button class="chip" data-o="G" title="Tamanho grande">G</button>
+        <button class="chip" data-o="cx" title="Aumentar os quadros até o texto caber">Caixas ao texto</button><button class="chip" data-o="ig" title="Deixar todos do tamanho do primeiro escolhido">Igualar</button>
+        <b>Letra</b><button class="chip" data-o="l-" title="Diminuir a letra do desenho">A −</button><button class="chip" data-o="l+" title="Aumentar a letra do desenho">A +</button>
+        <b>Título da raia</b><button class="chip" data-o="r-" title="Diminuir a letra do título da raia">−</button><button class="chip" data-o="r+" title="Aumentar a letra do título da raia">+</button><button class="chip" data-o="ra" title="Escolher a maior letra que cabe no título da raia">Ao tamanho</button></div>
     </div>
   </div>
   <div class="barraDes">
-    <button id="bDesfazer">↶ Desfazer</button>
-    <button id="bRefazer">↷</button>
-    <button id="bAjustar">Ajustar à tela</button>
-    <button id="bPecas">Peças novas</button>
-    <button id="bRenomear">Renomear quadro</button>
-    <button id="bApagar">Apagar quadro</button>
-    <button id="bTexto">Ver o texto</button>
-    <button class="forte" id="bEnviar">Exportar/Enviar</button>
+    <button id="bDesfazer" title="Desfazer a última mudança">↶ Desfazer</button>
+    <button id="bRefazer" title="Refazer o que foi desfeito">↷</button>
+    <button id="bAjustar" title="Mostrar o desenho inteiro">Ajustar à tela</button>
+    <button id="bPecas" title="Mostrar as peças (tarefa, decisão, raia) para arrastar para o desenho">Peças novas</button>
+    <button id="bRenomear" title="Trocar o nome do quadro escolhido">Renomear quadro</button>
+    <button id="bApagar" title="Apagar o quadro escolhido (Desfazer traz de volta)">Apagar quadro</button>
+    <button id="bTexto" title="Ver o texto que deu origem ao desenho">Ver o texto</button>
+    <button class="forte" id="bEnviar" title="Salvar no aparelho ou enviar em PDF, imagem ou .bpmn">Exportar/Enviar</button>
   </div>
 </section>
 
@@ -266,7 +284,7 @@ Decisão: escreva uma pergunta terminada em ? e preencha o que acontece no sim e
 <script src="corretor.js"></script>
 <script src="passos.js"></script>
 <script src="data_versao.js"></script>
-<script>window.VERSAO_SITE = "20261216-1636";</script>
+<script>window.VERSAO_SITE = "20261216-1640";</script>
 <script src="ponte_web.js"></script>
 <script src="mobile.js"></script>
 </body>
