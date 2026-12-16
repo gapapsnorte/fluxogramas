@@ -50,10 +50,22 @@
   }
   function desenharLista() {
     var l = listar();
-    $("#lista").innerHTML = l.length ? l.map(function (p) {
-      return "<div class='cartao' data-id='" + esc(p.id) + "'><div class='t'><b>" + esc(p.nome) + "</b><small>" + dataCurta(p.data) + (p.xml ? "" : " · só o texto") + "</small></div><button class='fino' data-apagar='" + esc(p.id) + "'>Apagar</button></div>";
+    // um grupo por data da última edição (a lista já vem da mais nova para a mais antiga); tocar na data abre todos dela
+    var dias = [], porDia = {}, abertos = {};
+    [].forEach.call(document.querySelectorAll("#lista details[open]"), function (d) { abertos[d.getAttribute("data-dia")] = 1; });
+    l.forEach(function (p) {
+      var dia = new Date(p.data).toLocaleDateString("pt-BR");
+      if (!porDia[dia]) { porDia[dia] = []; dias.push(dia); }
+      porDia[dia].push("<div class='cartao' data-id='" + esc(p.id) + "'><div class='t'><b>" + esc(p.nome) + "</b><small>" + dataCurta(p.data) + (p.xml ? "" : " · só o texto") + "</small></div><button class='fino' data-apagar='" + esc(p.id) + "'>Apagar</button></div>");
+    });
+    $("#lista").innerHTML = l.length ? dias.map(function (d) {
+      return "<details class='dia' data-dia='" + d + "'" + (abertos[d] ? " open" : "") + "><summary>" + d + " · " + porDia[d].length + (porDia[d].length === 1 ? " fluxograma" : " fluxogramas") + "</summary>" + porDia[d].join("") + "</details>";
     }).join("") : "<div class='vazio'><img class='fofo ilus' src='img/fofo_fluxo.webp' alt=''>Nenhum fluxograma guardado ainda.<br>Grave um áudio ou escreva o texto para começar.</div>";
   }
+  $("#ajLista").textContent = "Salvamento automático: cada mudança é guardada sozinha, em poucos segundos.\n\nOnde fica: só neste aparelho" +
+    (window.VERSAO_SITE ? ", na memória do navegador. Limpar os dados do navegador apaga tudo." : ", dentro do aplicativo. Desinstalar o app apaga tudo.") +
+    " Nada vai para servidor nem aparece em outro aparelho.\n\nSalve também no computador: abra o fluxograma, toque em “Exportar/Enviar” e guarde o arquivo .bpmn (dá para editar depois) e o PDF. Faça isso sempre que terminar.";
+  $("#bAjLista").onclick = function () { $("#ajLista").classList.toggle("ativa"); };
   $("#lista").addEventListener("click", function (e) {
     var ap = e.target.getAttribute("data-apagar");
     if (ap) {
@@ -114,7 +126,10 @@
     if (!atual) return Promise.resolve();
     var pronto = modeler && $("#tDesenho").classList.contains("ativa") ? modeler.saveXML({ format: false }).then(function (r) { atual.xml = r.xml; }) : Promise.resolve();
     return pronto.then(function () {
-      atual.texto = $("#texto").value; atual.data = Date.now();
+      // a data só muda quando algo foi editado (abrir para olhar não conta)
+      atual.texto = $("#texto").value;
+      var antes = null; try { antes = JSON.parse(A.obter("proj_" + atual.id) || "null"); } catch (e) { }
+      if (!antes || antes.nome !== atual.nome || antes.texto !== atual.texto || antes.xml !== atual.xml) atual.data = Date.now();
       A.guardar("proj_" + atual.id, JSON.stringify(atual));
       if (!silencio) toast("Guardado no aparelho");
     });
@@ -698,7 +713,7 @@
   (function () {
     // a versão do site é AAAAMMDD-HHMM: a data da última versão sai dela
     var v = String(A.versao()), d = /^(\d{4})(\d{2})(\d{2})-/.exec(v);
-    $("#versao").innerHTML = "Idealização e desenvolvimento: Rebeca de Sousa Carvalho<br>GAPAPS/DIRAPS Norte<br>Editor de desenho: bpmn-js, de <a href='https://bpmn.io' target='_blank' rel='noopener' style='color:inherit'>bpmn.io</a><br>versão " + esc(v) +
+    $("#versao").innerHTML = "Editor de desenho: bpmn-js, de <a href='https://bpmn.io' target='_blank' rel='noopener' style='color:inherit'>bpmn.io</a><br>versão " + esc(v) +
       (d ? " · atualizada em " + d[3] + "/" + d[2] + "/" + d[1] : window.DATA_VERSAO ? " · atualizada em " + window.DATA_VERSAO : "") + (window.TextoLivre && window.ModeloTexto ? "" : " · leitor treinado NÃO carregou");
   })();
   window.fb = { enviar: enviar, pdf: pdf, imagem: imagem, listar: listar };

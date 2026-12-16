@@ -128,6 +128,10 @@ body.serio .fofo{display:none !important}
 .zoom{position:relative;height:0;z-index:5}
 .zoom button{position:absolute;bottom:6px;right:176px;min-height:40px;width:40px;padding:0;font-size:22px;border-radius:50%;background:var(--papel);border:1px solid var(--linha);box-shadow:0 3px 10px rgba(74,63,85,.18)}
 .zoom #bZoomMenos{right:128px}.zoom #bZoomMais{right:80px}
+#autoria{padding:0 16px 4px;color:var(--suave);font-size:13px;line-height:1.4;margin-top:-6px}
+#guardados{margin:14px 0 4px}
+.dia>summary{cursor:pointer;font-weight:800;padding:12px 6px;color:var(--suave)}
+.dia .cartao{margin:6px 0}
 #soltar{position:fixed;inset:10px;display:none;align-items:center;justify-content:center;border:4px dashed var(--lilas);border-radius:24px;background:rgba(237,230,250,.92);color:var(--tinta);font-size:22px;font-weight:900;z-index:80;pointer-events:none;text-align:center;padding:20px}
 #soltar.ativa{display:flex}
 #toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;max-width:88%;display:none;z-index:60;text-align:center}
@@ -137,6 +141,7 @@ body.serio .fofo{display:none !important}
 
 <section class="tela ativa" id="tInicio">
   <header><h1>Fluxogramas</h1></header>
+  <div id="autoria">Idealização e desenvolvimento: Rebeca de Sousa Carvalho<br>GAPAPS/DIRAPS Norte</div>
   <div class="corpo">
     <div id="saudacao" class="fofo"></div>
     <div class="grande">
@@ -145,6 +150,10 @@ body.serio .fofo{display:none !important}
       <button class="forte" id="bModelar"><span class="fofo">🧩 </span>Modelar direto (em branco)</button>
       <button id="bAbrirBpmn"><span class="fofo">📂 </span>Abrir arquivo .bpmn</button>
       <input type="file" id="fArqBpmn" accept=".bpmn,.xml,application/xml,text/xml,application/octet-stream,*/*" style="display:none">
+    </div>
+    <div class="campo" id="guardados">
+      <div class="rot"><span>Meus fluxogramas</span><button type="button" class="aj" id="bAjLista" title="Como e onde os fluxogramas ficam guardados" aria-label="Como os fluxogramas são guardados">?</button></div>
+      <div class="explica" id="ajLista"></div>
     </div>
     <div id="lista"></div>
     <div id="versao" style="color:var(--suave);font-size:13px;text-align:center;padding:18px 0 4px"></div>
@@ -255,7 +264,7 @@ Decisão: escreva uma pergunta terminada em ? e preencha o que acontece no sim e
 <script src="corretor.js"></script>
 <script src="passos.js"></script>
 <script src="data_versao.js"></script>
-<script>window.VERSAO_SITE = "20261216-1554";</script>
+<script>window.VERSAO_SITE = "20261216-1626";</script>
 <script src="ponte_web.js"></script>
 <script src="mobile.js"></script>
 </body>
