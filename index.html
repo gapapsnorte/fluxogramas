@@ -134,6 +134,16 @@ body.serio .fofo{display:none !important}
 .dia .cartao{margin:6px 0}
 .mes>summary{cursor:pointer;font-weight:900;font-size:18px;padding:12px 6px}
 .mes>.dia{margin-left:14px}
+/* disposições em teste da tela inicial (?tela=2 ou ?tela=4) */
+body.tela2 #tInicio .corpo>*,body.tela4 #tInicio .corpo>*{max-width:560px;margin-left:auto;margin-right:auto}
+body.tela2 .grande,body.tela4 .grande{flex-direction:row;gap:4px}
+body.tela2 .grande button,body.tela4 .grande button{flex:1;min-width:0;min-height:0;background:transparent;color:var(--tinta);padding:4px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;line-height:1.2;font-weight:800}
+.grande i{font-style:normal;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;background:var(--lilas2)}
+#bGravar i{background:var(--rosa)}#bEscrever i{background:var(--lilas)}#bModelar i{background:var(--menta)}#bAbrirBpmn i{background:var(--manteiga)}
+body.tela4 .grande{margin:0;padding:8px 12px;background:var(--papel);border-top:1px solid var(--linha);align-items:flex-end;justify-content:center}
+body.tela4 .grande button{max-width:130px}
+body.tela4 #bModelar{order:2}body.tela4 #bAbrirBpmn{order:3}
+body.tela4 #bModelar i{width:66px;height:66px;font-size:38px;font-weight:700;background:var(--rosa);color:#fff;margin-top:-22px;box-shadow:0 4px 12px rgba(74,63,85,.25)}
 #soltar{position:fixed;inset:10px;display:none;align-items:center;justify-content:center;border:4px dashed var(--lilas);border-radius:24px;background:rgba(237,230,250,.92);color:var(--tinta);font-size:22px;font-weight:900;z-index:80;pointer-events:none;text-align:center;padding:20px}
 #soltar.ativa{display:flex}
 #toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;max-width:88%;display:none;z-index:60;text-align:center}
@@ -285,7 +295,7 @@ Decisão: escreva uma pergunta terminada em ? e preencha o que acontece no sim e
 <script src="corretor.js"></script>
 <script src="passos.js"></script>
 <script src="data_versao.js"></script>
-<script>window.VERSAO_SITE = "20261216-1710";</script>
+<script>window.VERSAO_SITE = "20261216-1733";</script>
 <script src="ponte_web.js"></script>
 <script src="mobile.js"></script>
 </body>
