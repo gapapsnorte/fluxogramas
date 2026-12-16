@@ -713,7 +713,7 @@
   (function () {
     // a versão do site é AAAAMMDD-HHMM: a data da última versão sai dela
     var v = String(A.versao()), d = /^(\d{4})(\d{2})(\d{2})-/.exec(v);
-    $("#versao").innerHTML = "Idealização e desenvolvimento: Rebeca de Sousa Carvalho<br>GAPAPS/DIRAPS Norte<br>versão " + esc(v) +
+    $("#versao").innerHTML = "Idealização e desenvolvimento: Rebeca de Sousa Carvalho<br>GAPAPS/DIRAPS Norte<br>Editor de desenho: bpmn-js, de <a href='https://bpmn.io' target='_blank' rel='noopener' style='color:inherit'>bpmn.io</a><br>versão " + esc(v) +
       (d ? " · atualizada em " + d[3] + "/" + d[2] + "/" + d[1] : "") + (window.TextoLivre && window.ModeloTexto ? "" : " · leitor treinado NÃO carregou");
   })();
   window.fb = { enviar: enviar, pdf: pdf, imagem: imagem, listar: listar };
