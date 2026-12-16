@@ -50,16 +50,26 @@
   }
   function desenharLista() {
     var l = listar();
-    // um grupo por data da última edição (a lista já vem da mais nova para a mais antiga); tocar na data abre todos dela
-    var dias = [], porDia = {}, abertos = {};
-    [].forEach.call(document.querySelectorAll("#lista details[open]"), function (d) { abertos[d.getAttribute("data-dia")] = 1; });
-    l.forEach(function (p) {
-      var dia = new Date(p.data).toLocaleDateString("pt-BR");
-      if (!porDia[dia]) { porDia[dia] = []; dias.push(dia); }
-      porDia[dia].push("<div class='cartao' data-id='" + esc(p.id) + "'><div class='t'><b>" + esc(p.nome) + "</b><small>" + dataCurta(p.data) + (p.xml ? "" : " · só o texto") + "</small></div><button class='fino' data-apagar='" + esc(p.id) + "'>Apagar</button></div>");
-    });
-    $("#lista").innerHTML = l.length ? dias.map(function (d) {
-      return "<details class='dia' data-dia='" + d + "'" + (abertos[d] ? " open" : "") + "><summary>" + d + " · " + porDia[d].length + (porDia[d].length === 1 ? " fluxograma" : " fluxogramas") + "</summary>" + porDia[d].join("") + "</details>";
+    // mês/ano › dia da última edição › arquivos (a lista já vem da mais nova para a mais antiga)
+    var abertos = {};
+    [].forEach.call(document.querySelectorAll("#lista details[open]"), function (d) { abertos[d.getAttribute("data-k")] = 1; });
+    function quantos(n) { return n + (n === 1 ? " fluxograma" : " fluxogramas"); }
+    function grupo(classe, chave, titulo, n, dentro) {
+      return "<details class='" + classe + "' data-k='" + chave + "'" + (abertos[chave] ? " open" : "") + "><summary>" + titulo + " · " + quantos(n) + "</summary>" + dentro + "</details>";
+    }
+    function juntar(itens, chave) {
+      var g = [];
+      itens.forEach(function (p) { var k = chave(p); if (!g.length || g[g.length - 1].k !== k) g.push({ k: k, itens: [] }); g[g.length - 1].itens.push(p); });
+      return g;
+    }
+    function cartaoDe(p) {
+      return "<div class='cartao' data-id='" + esc(p.id) + "'><div class='t'><b>" + esc(p.nome) + "</b><small>" + dataCurta(p.data) + (p.xml ? "" : " · só o texto") + "</small></div><button class='fino' data-apagar='" + esc(p.id) + "'>Apagar</button></div>";
+    }
+    function mesDe(p) { var t = new Date(p.data).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); }
+    $("#lista").innerHTML = l.length ? juntar(l, mesDe).map(function (mes) {
+      return grupo("mes", mes.k, mes.k, mes.itens.length, juntar(mes.itens, function (p) { return new Date(p.data).toLocaleDateString("pt-BR"); }).map(function (dia) {
+        return grupo("dia", dia.k, dia.k, dia.itens.length, dia.itens.map(cartaoDe).join(""));
+      }).join(""));
     }).join("") : "<div class='vazio'><img class='fofo ilus' src='img/fofo_fluxo.webp' alt=''>Nenhum fluxograma guardado ainda.<br>Grave um áudio ou escreva o texto para começar.</div>";
   }
   $("#ajLista").textContent = "Salvamento automático: cada mudança é guardada sozinha, em poucos segundos.\n\nOnde fica: só neste aparelho" +
