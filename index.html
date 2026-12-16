@@ -98,7 +98,7 @@ textarea{width:100%;height:100%;border:1px solid var(--linha);border-radius:16px
 body.serio .fofo{display:none !important}
 .ilus{display:block;margin:0 auto;width:150px;height:auto;filter:drop-shadow(0 4px 10px rgba(74,63,85,.12));animation:flutua 3.2s ease-in-out infinite}
 @keyframes flutua{50%{transform:translateY(-6px) rotate(-1.5deg)}}
-#saudacao{font-size:15px;color:var(--suave);margin:6px 2px 0;font-weight:700}
+#saudacao{text-align:center;font-size:15px;color:var(--suave);margin:6px 2px 0;font-weight:700}
 .ondas{display:none;gap:5px;align-items:center;height:34px}
 #tGravar.gravando .ondas{display:flex}
 .ondas i{display:block;width:6px;border-radius:4px;background:var(--lilas);animation:onda 1s ease-in-out infinite}
@@ -113,7 +113,7 @@ body.serio .fofo{display:none !important}
 #festa i{position:absolute;width:10px;height:14px;border-radius:3px;top:45%;left:50%;animation:confete 1.4s ease-out forwards}
 @keyframes pula{0%{transform:scale(.3)}100%{transform:scale(1)}}
 @keyframes confete{to{transform:translate(var(--x),var(--y)) rotate(540deg);opacity:0}}
-.vazio img{width:170px;margin:4px auto 10px}
+#ilusInicio{width:130px;margin:4px auto}
 #bSerio{background:transparent;color:var(--suave);font-size:13px;min-height:36px;padding:6px 10px;font-weight:700}
 .campo{margin:0 0 14px}
 .campo .rot{display:flex;align-items:center;gap:8px;font-weight:800;margin:0 0 5px}
@@ -163,6 +163,7 @@ body.serio .fofo{display:none !important}
   <header><h1>Fluxogramas</h1></header>
   <div id="autoria">Idealização e desenvolvimento: Rebeca de Sousa Carvalho<br>GAPAPS/DIRAPS Norte</div>
   <div class="corpo">
+    <img class="fofo ilus" id="ilusInicio" src="img/fofo_fluxo.webp" alt="">
     <div id="saudacao" class="fofo"></div>
     <div class="grande">
       <button class="rosa" id="bGravar"><span class="fofo">🎙️ </span>Gravar áudio</button>
@@ -247,7 +248,7 @@ Decisão: escreva uma pergunta terminada em ? e preencha o que acontece no sim e
     <button id="bZoomMais" title="Aumentar o zoom" aria-label="Aumentar o zoom">+</button>
   </div>
   <div class="edicao" id="edicao">
-    <div class="edTopo"><span id="alvoEd">Toque num quadro para escolher o que editar</span><button class="fino" id="edTodos" title="Escolher todos os quadros de uma vez">Todos</button><button class="fino" id="edMin" title="Esconder ou mostrar as ferramentas de cor e tamanho">▾</button></div>
+    <div class="edTopo"><span id="alvoEd">Toque num quadro para escolher o que editar</span><button class="fino" id="edMin" title="Recolher ou abrir todas as ferramentas de cor e tamanho">Todos ▾</button></div>
     <div id="edCorpo">
       <div class="edLinha" data-linha="cor"><b class="edNome">Cor</b><button class="chip" id="cPaleta" title="Trocar o conjunto de cores: pastel, sério ou vivo">Pastel</button><span class="edAmostras" id="cAmostras"></span><button class="chip" id="cSem" title="Tirar a cor do que está escolhido">Sem cor</button>
         <label>Fundo <input type="color" id="cFundo" value="#dbeafe" title="Escolher qualquer cor para dentro do quadro"></label><label>Borda <input type="color" id="cBorda" value="#1f5fa8" title="Escolher qualquer cor para a borda e as linhas"></label></div>
@@ -284,7 +285,7 @@ Decisão: escreva uma pergunta terminada em ? e preencha o que acontece no sim e
 <script src="corretor.js"></script>
 <script src="passos.js"></script>
 <script src="data_versao.js"></script>
-<script>window.VERSAO_SITE = "20261216-1640";</script>
+<script>window.VERSAO_SITE = "20261216-1710";</script>
 <script src="ponte_web.js"></script>
 <script src="mobile.js"></script>
 </body>

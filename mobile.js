@@ -70,7 +70,7 @@
       return grupo("mes", mes.k, mes.k, mes.itens.length, juntar(mes.itens, function (p) { return new Date(p.data).toLocaleDateString("pt-BR"); }).map(function (dia) {
         return grupo("dia", dia.k, dia.k, dia.itens.length, dia.itens.map(cartaoDe).join(""));
       }).join(""));
-    }).join("") : "<div class='vazio'><img class='fofo ilus' src='img/fofo_fluxo.webp' alt=''>Nenhum fluxograma guardado ainda.<br>Grave um áudio ou escreva o texto para começar.</div>";
+    }).join("") : "<div class='vazio'>Nenhum fluxograma guardado ainda.<br>Grave um áudio ou escreva o texto para começar.</div>";
   }
   $("#ajLista").textContent = "Salvamento automático: cada mudança é guardada sozinha, em poucos segundos.\n\nOnde fica: só neste aparelho" +
     (window.VERSAO_SITE ? ", na memória do navegador. Limpar os dados do navegador apaga tudo." : ", dentro do aplicativo. Desinstalar o app apaga tudo.") +
@@ -371,7 +371,7 @@
   function selEd() { return modeler ? modeler.get("selection").get().filter(function (e) { return !e.labelTarget; }) : []; }
   function atualizarAlvo() {
     var n = selEd().length;
-    $("#alvoEd").textContent = n ? (n === 1 ? "1 item escolhido: cores e tamanhos valem para ele" : n + " itens escolhidos") : "Nada escolhido: toque num quadro ou em “Todos”";
+    $("#alvoEd").textContent = n ? (n === 1 ? "1 item escolhido: cores e tamanhos valem para ele" : n + " itens escolhidos") : "Nada escolhido: cor e tamanho valem para todos";
   }
   function desenharAmostras() {
     var pal = A.obter("paleta"); pal = PALETAS[pal] ? pal : "pastel"; ultPaleta = pal;
@@ -381,16 +381,16 @@
   }
   function pintarEd(c) {
     var sel = selEd();
-    if (!sel.length) { toast("Toque num quadro primeiro (ou em “Todos”) para pintar"); return; }
+    if (!sel.length) sel = quadrosDoDesenho();      // nada escolhido = todos (Desfazer volta)
+    if (!sel.length) return;
     modeler.get("modeling").setColor(sel, c ? { fill: c[1], stroke: c[2] } : { fill: undefined, stroke: undefined });
   }
   $("#cPaleta").onclick = function () { var ks = Object.keys(PALETAS); A.guardar("paleta", ks[(ks.indexOf(ultPaleta) + 1) % ks.length]); desenharAmostras(); };
   $("#cSem").onclick = function () { pintarEd(null); };
   $("#cFundo").onchange = function () { if (selEd().length) window.FBEdicao.pintar({ fill: this.value }); else toast("Toque num quadro primeiro para pintar"); };
   $("#cBorda").onchange = function () { if (selEd().length) window.FBEdicao.pintar({ stroke: this.value }); else toast("Toque num quadro primeiro para pintar"); };
-  $("#edTodos").onclick = function () { modeler.get("selection").select(quadrosDoDesenho()); };
-  $("#edMin").onclick = function () { var m = $("#edicao").classList.toggle("min"); $("#edMin").textContent = m ? "▴" : "▾"; A.guardar("edMin", m ? "1" : ""); if (modeler) setTimeout(function () { modeler.get("canvas").resized(); }, 50); };
-  if (A.obter("edMin")) { $("#edicao").classList.add("min"); $("#edMin").textContent = "▴"; }
+  $("#edMin").onclick = function () { var m = $("#edicao").classList.toggle("min"); $("#edMin").textContent = m ? "Todos ▸" : "Todos ▾"; A.guardar("edMin", m ? "1" : ""); if (modeler) setTimeout(function () { modeler.get("canvas").resized(); }, 50); };
+  if (A.obter("edMin")) { $("#edicao").classList.add("min"); $("#edMin").textContent = "Todos ▸"; }
   [].forEach.call(document.querySelectorAll("#edCorpo button[data-o]"), function (b) {
     b.onclick = function () {
       var E = window.FBEdicao, o = b.getAttribute("data-o");
