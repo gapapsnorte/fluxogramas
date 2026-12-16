@@ -220,52 +220,37 @@
   $("#texto").addEventListener("input", function () { clearTimeout(digitando); digitando = setTimeout(contarErros, 900); });
 
   /* ---------- formulário do processo: só monta o texto, no mesmo formato que o conversor já lê ---------- */
-  var CAMPOS = ["qNome", "qAtores", "qInicio", "qPassos", "qFim"];
+  var CAMPOS = ["qNome", "qAtores", "qInicio"];
   function valor(id) { return $("#" + id).value.trim(); }
   function atores() { return valor("qAtores").split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  var passos = window.FBPassos($("#qPassos"), $("#qFim"), atores);
   function textoDoForm() {
-    var passos = $("#qPassos").value.split("\n").filter(function (l) { return l.trim() && !/^\s*(sim|não)\s*:\s*$/i.test(l); }).join("\n");
     var l = [];
     if (valor("qNome")) l.push("Título: " + valor("qNome"));
     if (valor("qInicio")) l.push("Início: " + valor("qInicio"));
-    if (passos) l.push(passos);
-    if (valor("qFim")) l.push("Fim (" + valor("qFim") + ")");
+    l = l.concat(passos.passos());
+    if (passos.linhaFim()) l.push(passos.linhaFim());
     return l.join("\n");
   }
   /* leva o que foi preenchido para o texto do projeto (é o que fica guardado) */
   function usarForm() {
-    $("#texto").value = textoDoForm(); atual.atores = atores(); atual.doForm = true;
+    $("#texto").value = atual.textoForm = textoDoForm(); atual.atores = passos.nomes();
     if (valor("qNome")) atual.nome = valor("qNome");
   }
-  function noFormato(t) { return t.split("\n").every(function (l) { return !l.trim() || /^\s*[^:?.]{1,60}:\s|^\s*(sim|não)\b|\?\s*$|^\s*fim\b/i.test(l); }); }
-  function preenchido() { return CAMPOS.some(valor); }
-  function chips() {
-    $("#chips").innerHTML = atores().map(function (a) { return "<button type='button' data-ator='" + esc(a).replace(/'/g, "&#39;") + "'>+ " + esc(a) + "</button>"; }).join("") +
-      "<button type='button' data-dec='1'>+ Decisão</button>";
-  }
-  function acrescentar(t, cursor) {
-    var c = $("#qPassos"), antes = c.value.replace(/\s+$/, "");
-    c.value = (antes ? antes + "\n" : "") + t;
-    var p = c.value.length - t.length + cursor; c.focus(); c.setSelectionRange(p, p);
-  }
-  $("#chips").addEventListener("click", function (e) {
-    var a = e.target.getAttribute("data-ator");
-    if (a) acrescentar(a + ": ", a.length + 2);
-    else if (e.target.getAttribute("data-dec")) acrescentar("?\n  Sim: \n  Não: ", 0);
-  });
-  $("#qAtores").addEventListener("input", chips);
+  function preenchido() { return CAMPOS.some(valor) || passos.preenchido(); }
+  $("#qAtores").addEventListener("input", passos.atualizar);
   $("#tForm").addEventListener("click", function (e) {
     if (e.target.classList.contains("aj")) e.target.parentNode.nextElementSibling.classList.toggle("ativa");
   });
   $("#bEscrever").onclick = function () {
     novo(""); CAMPOS.forEach(function (id) { $("#" + id).value = ""; });
     [].forEach.call(document.querySelectorAll(".explica"), function (x) { x.classList.remove("ativa"); });
-    chips(); tela("tForm"); $("#tForm .corpo").scrollTop = 0;
+    passos.limpar(); tela("tForm"); $("#tForm .corpo").scrollTop = 0;
   };
   $("#bSoTexto").onclick = function () { if (preenchido()) usarForm(); tela("tTexto"); contarErros(); };
   $("#bFormVoltar").onclick = function () { if (preenchido()) { usarForm(); guardarAtual(true); } desenharLista(); tela("tInicio"); };
   $("#bFormDesenhar").onclick = function () {
-    if (!valor("qPassos")) { toast("Escreva ao menos um passo em “Passo a passo”"); $("#qPassos").focus(); return; }
+    if (!passos.passos().length) { toast("Escreva ao menos um passo em “Passo a passo”"); passos.focar(); return; }
     usarForm(); tela("tTexto"); contarErros(); $("#bDesenhar").click();
   };
   $("#bTextoVoltar").onclick = function () { guardarSeTiverTexto(); desenharLista(); tela("tInicio"); };
@@ -275,7 +260,7 @@
     if (!texto) { aviso("Escreva ou grave o texto primeiro."); return; }
     var r;
     var treino = Object.assign({}, T.TREINO_PADRAO, { setores: (atual.atores || []).map(function (a) { return { sigla: a }; }) });
-    try { r = T.gerar(texto, treino, atual.doForm && noFormato(texto) ? { modo: "regras" } : {}); } catch (e) { aviso("Não consegui ler este texto: " + e.message); return; }
+    try { r = T.gerar(texto, treino, texto === (atual.textoForm || "").trim() ? { modo: "regras" } : {}); } catch (e) { aviso("Não consegui ler este texto: " + e.message); return; }
     if (!r.xml) { aviso((r.avisos || []).join(" ") || "Não encontrei nenhum passo no texto."); return; }
     if (atual.xml) {
       folha("<h2>Desenhar de novo?</h2><div>O desenho atual, com os ajustes que você fez à mão, será trocado pelo que sair do texto.</div><button class='forte' id='fSim'>Desenhar de novo</button><button id='fNao'>Ficar com o desenho atual</button>");

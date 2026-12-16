@@ -189,20 +189,21 @@ body.serio .fofo{display:none !important}
       <input id="qAtores" placeholder="Enfermeira, Farmácia, Gerência" autocomplete="off">
     </div>
     <div class="campo">
-      <div class="rot"><label for="qInicio">O que dá início?</label><button type="button" class="aj" title="O fato que faz o processo começar.&#10;Ex.: Usuário pede o aparelho na UBS" aria-label="O que escrever aqui">?</button></div>
+      <div class="rot"><label for="qInicio">Como começa? (input)</label><button type="button" class="aj" title="O fato que faz o processo começar.&#10;Ex.: Usuário pede o aparelho na UBS" aria-label="O que escrever aqui">?</button></div>
       <div class="explica">O fato que faz o processo começar.&#10;Ex.: Usuário pede o aparelho na UBS</div>
       <input id="qInicio" placeholder="Usuário pede o aparelho na UBS" autocomplete="off">
     </div>
     <div class="campo">
-      <div class="rot"><label for="qPassos">Passo a passo</label><button type="button" class="aj" title="Um passo por linha, na ordem, neste formato:&#10;Quem: o que faz&#10;&#10;Decisão é uma pergunta, com as respostas embaixo:&#10;Farmácia: Há aparelho em estoque?&#10;  Sim: Enfermeira: Entregar o aparelho&#10;  Não: Gerência: Pedir reposição" aria-label="O que escrever aqui">?</button></div>
-      <div class="explica">Um passo por linha, na ordem, neste formato:&#10;Quem: o que faz&#10;&#10;Decisão é uma pergunta, com as respostas embaixo:&#10;Farmácia: Há aparelho em estoque?&#10;  Sim: Enfermeira: Entregar o aparelho&#10;  Não: Gerência: Pedir reposição</div>
-      <div class="atores" id="chips"></div>
-      <textarea id="qPassos" placeholder="Enfermeira: Conferir o cadastro&#10;Farmácia: Há aparelho em estoque?&#10;  Sim: Enfermeira: Entregar o aparelho&#10;  Não: Gerência: Pedir reposição"></textarea>
+      <div class="rot"><label for="qPassos">Passo a passo</label><button type="button" class="aj" title="Cada cartão é um passo, na ordem: toque em quem faz (ou escreva em “outro”) e diga o que faz. O próximo cartão aparece sozinho.
+Decisão: escreva uma pergunta terminada em ? e preencha o que acontece no sim e no não." aria-label="O que escrever aqui">?</button></div>
+      <div class="explica">Cada cartão é um passo, na ordem: toque em quem faz (ou escreva em “outro”) e diga o que faz. O próximo cartão aparece sozinho.
+Decisão: escreva uma pergunta terminada em ? e preencha o que acontece no sim e no não.</div>
+      <div id="qPassos"></div>
     </div>
     <div class="campo">
-      <div class="rot"><label for="qFim">Como termina?</label> <small>opcional</small><button type="button" class="aj" title="O resultado esperado, quando o processo acaba.&#10;Ex.: Usuário com o aparelho" aria-label="O que escrever aqui">?</button></div>
+      <div class="rot"><label for="qFim">Como termina? (output)</label> <small>opcional</small><button type="button" class="aj" title="O resultado esperado, quando o processo acaba.&#10;Ex.: Usuário com o aparelho" aria-label="O que escrever aqui">?</button></div>
       <div class="explica">O resultado esperado, quando o processo acaba.&#10;Ex.: Usuário com o aparelho</div>
-      <input id="qFim" placeholder="Usuário com o aparelho" autocomplete="off">
+      <div id="qFim"></div>
     </div>
   </div>
   <div class="rodape"><button class="forte" id="bFormDesenhar"><span class="fofo">✨ </span>Desenhar o fluxograma</button></div>
@@ -252,8 +253,9 @@ body.serio .fofo{display:none !important}
 <script src="texto.js"></script>
 <script src="dicionario.js"></script>
 <script src="corretor.js"></script>
+<script src="passos.js"></script>
 <script src="data_versao.js"></script>
-<script>window.VERSAO_SITE = "20261216-1545";</script>
+<script>window.VERSAO_SITE = "20261216-1554";</script>
 <script src="ponte_web.js"></script>
 <script src="mobile.js"></script>
 </body>

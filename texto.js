@@ -164,6 +164,8 @@
     if (v) return { k: "volta", alvo: semPonto(v[3]), bruto: s, exato: /^retorn/i.test(v[1]) && !v[2] };
     var x = this.separarSetor(s.replace(RE_CONECTOR, ""));
     var texto = cap(x.texto.replace(RE_CONECTOR, ""));
+    var fx = x.setor && (RE_FIM_NOME.exec(x.texto) || (/^fim$/i.test(x.texto) && [x.texto, ""]));
+    if (fx) return { k: "fim", nome: cap(fx[1]), setor: x.setor };
     if (/\?$/.test(texto)) return { k: "decisao", nome: texto, setor: x.setor };
     return { k: "tarefa", nome: texto, setor: x.setor, tipo: this.tipoDe(texto) };
   };
@@ -250,7 +252,7 @@
     /* acrescenta um passo simples depois das pontas; devolve as novas pontas (vazio = caminho encerrado) */
     function simples(p, pontas) {
       if (p.k === "segue") return pontas;
-      if (p.k === "fim") { ligar(pontas, no("fim", p.nome)); return []; }
+      if (p.k === "fim") { ligar(pontas, no("fim", p.nome, p.setor)); return []; }
       if (p.k === "volta") {
         var alvo = achar(p.alvo, p.exato);
         if (alvo && pontas.some(function (q) { return q.de === alvo; })) alvo = null;      // "voltar" para o próprio passo não é laço
