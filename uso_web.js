@@ -38,6 +38,24 @@
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
+  /* Árvore das lotações (pedido dela, 16/12): só siglas; a unidade principal guarda as subdivisões, que abrem num toque.
+     A pai de cada sigla é o ancestral mais próximo que existe na lista. Os filhos só são desenhados quando o ramo abre. */
+  var arv = null;
+  function arvore() {
+    if (arv) return arv;
+    var L = window.LOTACOES || [], tem = {}, filhos = {}, raizes = [];
+    L.forEach(function (x) { tem[x] = 1; });
+    L.forEach(function (x) {
+      var p = x, pai = null;
+      while (p.lastIndexOf("/") > 3) { p = p.slice(0, p.lastIndexOf("/")); if (tem[p]) { pai = p; break; } }
+      if (pai) (filhos[pai] = filhos[pai] || []).push(x); else raizes.push(x);
+    });
+    var total = {};
+    function conta(x) { var n = 0; (filhos[x] || []).forEach(function (f) { n += 1 + conta(f); }); return (total[x] = n); }
+    raizes.forEach(conta);
+    return (arv = { filhos: filhos, raizes: raizes, total: total });
+  }
+
   function montar() {
     var lugar = document.getElementById("saudacao") || document.getElementById("guardados");
     if (!lugar || document.getElementById("uso")) return;
@@ -52,31 +70,67 @@
       "#usoForm input{width:100%;font:inherit;font-size:14px;font-weight:600;border:1px solid var(--linha);border-radius:10px;padding:7px 9px;margin:0 0 6px;background:var(--creme);color:var(--tinta)}" +
       "#usoForm .bts{display:flex;gap:6px;justify-content:flex-end}" +
       "#usoForm button{min-height:32px;padding:4px 12px;font-size:13px;border-radius:10px}" +
-      "#usoInst{display:none}#usoInst.ativa{display:block}";
+      "#usoInst{display:none}#usoInst.ativa{display:block}" +
+      "#usoArv{max-height:190px;overflow:auto;border:1px solid var(--linha);border-radius:10px;padding:4px 6px;margin:0 0 6px;font-size:13px}" +
+      "#usoArv details>summary{list-style:none;cursor:pointer;padding:2px 0;white-space:nowrap}" +
+      "#usoArv details>summary::-webkit-details-marker{display:none}" +
+      "#usoArv details>summary:before{content:'▸';display:inline-block;width:14px;color:var(--suave)}" +
+      "#usoArv details[open]>summary:before{content:'▾'}" +
+      "#usoArv .fl{margin-left:7px;padding-left:9px;border-left:1px solid var(--linha)}" +
+      "#usoArv .it{display:inline-block;font-weight:800;color:#3E6B57;padding:1px 4px;border-radius:6px;cursor:pointer;white-space:nowrap}" +
+      "#usoArv .folha{padding:2px 0 2px 14px}" +
+      "#usoArv .it:hover{background:var(--lilas2)}#usoArv .it.sel{background:var(--lilas);color:#fff}" +
+      "#usoArv .n{font-size:11px;color:var(--suave);background:var(--creme);border-radius:999px;padding:0 6px;margin-left:4px}";
     document.head.appendChild(css);
-
-    var dl = document.createElement("datalist");
-    dl.id = "usoLista";
-    dl.innerHTML = [EXT].concat(window.LOTACOES || []).map(function (x) { return "<option value=\"" + esc(x) + "\">"; }).join("");
-    document.body.appendChild(dl);
 
     var cx = document.createElement("div");
     cx.id = "uso";
     cx.innerHTML =
       "<div id='usoLinha'></div>" +
       "<div id='usoForm'>" +
-      "<p>Para mensurar o uso da ferramenta. É opcional: sem isso a ferramenta conta só o acesso, sem saber quem é. Seus textos e fluxogramas nunca saem do aparelho.</p>" +
-      "<input id='usoLot' list='usoLista' placeholder='Lotação (sigla do SEI) ou &quot;" + EXT + "&quot;' autocomplete='off'>" +
+      "<p>Identifique-se para personalizar sua experiência: seu setor já vem no rodapé dos PDFs e imagens. Também nos ajuda a mensurar o uso da ferramenta. É opcional, e seus textos e fluxogramas nunca saem do aparelho.</p>" +
+      "<input id='usoLot' placeholder='Procure a sigla (ex.: gapaps) ou escolha abaixo' autocomplete='off'>" +
+      "<div id='usoArv'></div>" +
       "<input id='usoInst' placeholder='Instituição ou setor (para quem é de fora da SES)' maxlength='120'>" +
       "<input id='usoNome' placeholder='Nome (opcional)' maxlength='80' autocomplete='name'>" +
-      "<div class='bts'><button type='button' class='fino' id='usoNao'>Agora não</button><button type='button' class='forte' id='usoOk'>Enviar</button></div>" +
+      "<div class='bts'><button type='button' class='fino' id='usoNao'>Agora não</button><button type='button' class='forte' id='usoOk'>Salvar</button></div>" +
       "</div>";
     lugar.parentNode.insertBefore(cx, lugar.id === "saudacao" ? lugar.nextSibling : lugar);   // logo abaixo da saudação
 
     var $ = function (id) { return document.getElementById(id); };
+    function rotulo(x, pai) { return pai ? x.slice(pai.length + 1) : x; }
+    function no(x, pai) {
+      var A = arvore(), f = A.filhos[x], it = "<span class='it' data-v=\"" + esc(x) + "\" title=\"" + esc(x) + "\">" + esc(rotulo(x, pai)) + "</span>";
+      if (!f) return "<div class='folha'>" + it + "</div>";
+      return "<details data-v=\"" + esc(x) + "\"><summary>" + it + "<span class='n'>" + A.total[x] + "</span></summary><div class='fl'></div></details>";
+    }
+    function desenharRaizes() { $("usoArv").innerHTML = "<div class='folha'><span class='it' data-v=\"" + esc(EXT) + "\">" + esc(EXT) + "</span></div>" + arvore().raizes.map(function (x) { return no(x, null); }).join(""); marcar(); }
+    function marcar() {
+      var v = $("usoLot").value.trim().toUpperCase();
+      [].forEach.call($("usoArv").querySelectorAll(".it"), function (e) { e.classList.toggle("sel", e.getAttribute("data-v").toUpperCase() === v); });
+    }
+    $("usoArv").addEventListener("toggle", function (e) {
+      var d = e.target; if (!d.open || d.getAttribute("data-ok")) return;
+      var x = d.getAttribute("data-v"); d.setAttribute("data-ok", "1");
+      d.querySelector(".fl").innerHTML = (arvore().filhos[x] || []).map(function (f) { return no(f, x); }).join(""); marcar();
+    }, true);
+    $("usoArv").addEventListener("click", function (e) {
+      var it = e.target.closest(".it"); if (!it) return;
+      e.preventDefault();   // escolher não abre/fecha o ramo; a setinha e o espaço ao lado é que abrem
+      $("usoLot").value = it.getAttribute("data-v"); inst(); marcar();
+    });
+    function procurar() {
+      var q = $("usoLot").value.trim().toUpperCase();
+      inst();
+      if (q.length < 2 || (window.LOTACOES || []).some(function (x) { return x.toUpperCase() === q; }) || q === EXT.toUpperCase()) { if (!$("usoArv").getAttribute("data-raiz")) { desenharRaizes(); $("usoArv").setAttribute("data-raiz", "1"); } else marcar(); return; }
+      var achou = (window.LOTACOES || []).filter(function (x) { return x.toUpperCase().indexOf(q) >= 0; }).slice(0, 80);
+      if ("EXTERNO".indexOf(q) === 0 || EXT.toUpperCase().indexOf(q) >= 0) achou.unshift(EXT);
+      $("usoArv").removeAttribute("data-raiz");
+      $("usoArv").innerHTML = achou.length ? achou.map(function (x) { return "<div class='folha'><span class='it' data-v=\"" + esc(x) + "\">" + esc(x) + "</span></div>"; }).join("") : "<div class='folha' style='color:var(--suave)'>Nenhuma sigla com esse trecho. Pode salvar assim mesmo.</div>";
+    }
     function linha() {
       if (u.lotacao) $("usoLinha").innerHTML = "<span class='feito'>📍 " + esc(u.lotacao === EXT ? (u.instituicao || EXT) : u.lotacao) + " · <a id='usoAbrir'>alterar</a></span>";
-      else $("usoLinha").innerHTML = "<a id='usoAbrir'>📍 Conta pra gente: de qual setor você é?</a>";
+      else $("usoLinha").innerHTML = "<a id='usoAbrir'>✨ Personalize sua experiência e ajude a melhorar a ferramenta</a>";
       var a = $("usoAbrir");
       if (a) a.onclick = function () { abrir(true); };
     }
@@ -84,9 +138,9 @@
     function abrir(sim) {
       $("usoForm").classList.toggle("ativa", sim);
       $("usoLinha").style.display = sim ? "none" : "";
-      if (sim) { $("usoLot").value = u.lotacao || ""; $("usoInst").value = u.instituicao || ""; $("usoNome").value = u.nome || ""; inst(); $("usoLot").focus(); }
+      if (sim) { $("usoLot").value = u.lotacao || ""; $("usoInst").value = u.instituicao || ""; $("usoNome").value = u.nome || ""; $("usoArv").removeAttribute("data-raiz"); procurar(); $("usoLot").focus(); }
     }
-    $("usoLot").oninput = inst;
+    $("usoLot").oninput = procurar;
     $("usoNao").onclick = function () { abrir(false); linha(); };   // o convite continua visível (pedido dela, 16/12)
     $("usoOk").onclick = function () {
       var lot = $("usoLot").value.trim().slice(0, 80);
