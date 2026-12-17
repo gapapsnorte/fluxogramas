@@ -116,7 +116,7 @@
     }, true);
     $("usoArv").addEventListener("click", function (e) {
       var it = e.target.closest(".it"); if (!it) return;
-      e.preventDefault();   // escolher não abre/fecha o ramo; a setinha e o espaço ao lado é que abrem
+      // clicar na palavra escolhe a sigla E abre/fecha o ramo (pedido dela, 16/12); se for mais fundo, a escolha passa para a de dentro
       $("usoLot").value = it.getAttribute("data-v"); inst(); marcar();
     });
     function procurar() {
